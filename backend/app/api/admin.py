@@ -103,6 +103,7 @@ ENTITY_NAMES = {
     "job_role": "job role", "social_category": "social category", "assessment": "assessment",
     "ojt_placement": "OJT / placement", "notification": "notification",
     "monthly_attendance_report": "Monthly Progress Report (MAPP)",
+    "trainer_remark": "Remark on a VT",
 }
 FIELD_NAMES = {
     "dob": "Date of birth", "workflow_status": "Status", "endorsement_status": "Verification",

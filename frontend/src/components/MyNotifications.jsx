@@ -4,7 +4,8 @@ import { useState } from "react";
 import Icon, { CategoryIcon } from "./Icon";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { openLink, timeAgo, useMarkRead, useMyNotifications } from "../lib/notifications";
+import { openLink, opensAsPopup, timeAgo, useMarkRead, useMyNotifications } from "../lib/notifications";
+import RemarkPopup from "./RemarkPopup";
 
 export default function MyNotifications() {
   const [page, setPage] = useState(1);
@@ -15,9 +16,11 @@ export default function MyNotifications() {
   const items = q.data?.data || [];
   const pg = q.data?.pagination || { page: 1, pages: 1, total: 0 };
 
+  const [remark, setRemark] = useState(null);     // a remark opens here, as a popup
   const pick = (n) => {
     if (!n.is_read) mark.one.mutate(n.id);
-    openLink(n.link, navigate);
+    if (opensAsPopup(n)) setRemark(n);
+    else openLink(n.link, navigate);
   };
 
   return (
@@ -70,6 +73,7 @@ export default function MyNotifications() {
         <span className="page-num">Page {pg.page} / {pg.pages || 1}</span>
         <button className="btn btn-ghost btn-sm" disabled={pg.page >= (pg.pages || 1)} onClick={() => setPage((p) => p + 1)}>Next <ChevronRight size={15} /></button>
       </div>
+      {remark && <RemarkPopup notice={remark} onClose={() => setRemark(null)} />}
     </div>
   );
 }

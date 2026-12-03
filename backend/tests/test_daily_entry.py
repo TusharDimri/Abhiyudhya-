@@ -2869,3 +2869,57 @@ def test_trainers_already_exited_are_signed_out_by_the_release(app, world):
     db.session.commit()
     _run_migration("0029_exited_trainers_signed_out.py")
     assert [db.session.get(User, u.id).status for u in (left, moved, working)] == ["disabled", "active", "active"]
+
+
+def test_an_org_admin_sends_a_vt_a_remark(client, world):
+    """The Remark button on the Trainers list: an org admin writes a remark on
+    a VT's performance, dated and timed as it is sent (whatever the form
+    says); the VT gets it, in full, as a notification that opens as a popup.
+    Only an org admin sends one, to a VT who can read it; once sent it isn't
+    changed or deleted."""
+    from app.models.misc import Notification
+    from app.models.operations import TrainerRemark
+    _admins(world)
+    vt = db.session.query(User).filter(User.email == "vt@x.com").one()
+    trainer = db.session.query(Trainer).filter(Trainer.user_id == vt.id).one()
+    tid = str(trainer.id)
+    oa = _as(client, "oa@x.com")
+    text = "Good work with the Class 9 practicals.\nPlease keep the lab register up to date."
+
+    r = client.post("/api/trainer-remarks", headers=oa,
+                    json={"trainer_id": tid, "remark": f"  {text}  ", "remark_date": "2020-01-01", "remark_time": "03:00"})
+    assert r.status_code == 201, r.get_json()
+    saved = db.session.get(TrainerRemark, r.get_json()["id"])
+    assert saved.remark == text and saved.remark_date != date(2020, 1, 1)          # stamped as sent
+    assert abs(saved.remark_date - date.today()) <= timedelta(days=1)
+
+    notice = db.session.query(Notification).filter(Notification.user_id == vt.id, Notification.category == "remark").one()
+    assert (notice.title, notice.body, notice.is_read) == ("Remark from OA", text, False)
+    mine = client.get("/api/me/notifications", headers=_as(client, "vt@x.com")).get_json()["data"]
+    assert [n["body"] for n in mine if n["category"] == "remark"] == [text]
+
+    # nothing to send, or too much
+    for bad, why in (("   ", "Write the remark"), ("x" * 2001, "2,000")):
+        r = client.post("/api/trainer-remarks", headers=_as(client, "oa@x.com"), json={"trainer_id": tid, "remark": bad})
+        assert r.status_code == 400 and why in r.get_json()["message"]
+    # an org admin's alone - and as sent
+    rid = str(saved.id)
+    for email in ("dm@x.com", "vt@x.com"):
+        assert client.post("/api/trainer-remarks", headers=_as(client, email),
+                           json={"trainer_id": tid, "remark": "Hi"}).status_code == 403
+    oa = _as(client, "oa@x.com")
+    assert client.patch(f"/api/trainer-remarks/{rid}", headers=oa, json={"remark": "Changed"}).status_code == 403
+    assert client.delete(f"/api/trainer-remarks/{rid}", headers=oa).status_code == 403
+    assert client.get("/api/trainer-remarks", headers=_as(client, "vt@x.com")).status_code == 403
+    # only to a VT who can read it: not one who has left, nor one with no login
+    trainer.trainer_status = "exited"
+    db.session.commit()
+    r = client.post("/api/trainer-remarks", headers=_as(client, "oa@x.com"), json={"trainer_id": tid, "remark": "Hi"})
+    assert r.status_code == 400 and "left" in r.get_json()["message"]
+    no_login = Trainer(organisation_id=world["org"].id, full_name="No Login", school_id=world["school"].id,
+                       lab_id=world["lab"].id)
+    db.session.add(no_login)
+    db.session.commit()
+    r = client.post("/api/trainer-remarks", headers=_as(client, "oa@x.com"),
+                    json={"trainer_id": str(no_login.id), "remark": "Hi"})
+    assert r.status_code == 400 and "login" in r.get_json()["message"]
