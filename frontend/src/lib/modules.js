@@ -346,7 +346,8 @@ export const MODULES = {
         emptyHint: "Pick a lab first.", hint: "The roles this lab teaches - untick one this trainer doesn't." },
       { name: "date_of_joining", label: "Date of joining", type: "date", required: true, group: "Posting" },
       { name: "date_of_exit", label: "Date of exit", type: "date", group: "Posting" },
-      { name: "trainer_status", label: "Status", type: "select", enumKey: "trainer_status", defaultValue: "active", group: "Posting" },
+      { name: "trainer_status", label: "Status", type: "select", enumKey: "trainer_status", defaultValue: "active", group: "Posting",
+        hint: "Exited switches their login off; their lab's classes and students stay for the next VT." },
       // the organisation, by its initials - set by the server, never typed in
       { name: "vtp_name", label: "VTP (training provider)", group: "Posting", readOnlyFor: ["SA", "OA", "DM"],
         defaultValue: ({ boot }) => boot?.organisation?.initials },
@@ -443,7 +444,7 @@ export const MODULES = {
     label: "Students", singular: "Student", icon: "🧑‍🎓", group: "People & Students",
     searchHint: "Search by name, roll no. or admission no.",
     columns: [
-      { key: "admission_number", label: "Adm. No." },
+      { key: "admission_number", label: "Admission No." },
       { key: "full_name", label: "Student Name" },
       { key: "class_grade", label: "Class" },
       { key: "section", label: "Sec" },
@@ -494,7 +495,9 @@ export const MODULES = {
       { name: "roll_number", label: "Roll number", group: "Placement" },
       { name: "stream", label: "Stream", group: "Placement", hint: "e.g. Science, Commerce, Arts (Class 11-12)." },
 
-      { name: "admission_number", label: "Admission number", required: true, group: "Student" },
+      // given automatically when the student is added - shown, never typed in
+      { name: "admission_number", label: "Admission No.", group: "Student", readOnlyFor: ["VT"],
+        showIf: (v) => !!v.admission_number },
       { name: "first_name", label: "First name", required: true, group: "Student" },
       { name: "middle_name", label: "Middle name", group: "Student" },
       { name: "last_name", label: "Last name", group: "Student" },
@@ -600,7 +603,8 @@ export const MODULES = {
       // today and now, as the trainer marks it - not changeable by them
       { name: "date", label: "Date", required: true, ...PAST_DATE, readOnlyFor: ["VT"] },
       { name: "attendance_time", label: "Time", type: "time", required: true, defaultValue: nowTime, readOnlyFor: ["VT"] },
-      { name: "photo_url", label: "Photo", type: "photo", wide: true },
+      // taken there and then: the camera only, never a picture from the gallery
+      { name: "photo_url", label: "Photo", type: "photo", wide: true, cameraOnly: true },
       { name: "details", label: "Comment", type: "textarea", rows: 3, placeholder: "Anything to note about today (optional)" },
       { name: "trainer_id", label: "Trainer", type: "select", optionsKey: "trainers", autoFor: ["VT"], quiet: true },
       { name: "lab_id", label: "Lab", type: "select", optionsKey: "labs", required: true, autoFor: ["VT"], quiet: true,
@@ -609,16 +613,18 @@ export const MODULES = {
     // only the principal verifies attendance; everyone else just sees it
     rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }, { action: "endorse", roles: ["PR"] }],
   },
-  // MAPP - Maasik Anusaran Praman Patra: the trainer's whole month of
-  // attendance, uploaded as one PDF (only their own - api/registry.py "mapp")
+  // MAPP - Maasik Anushravan Praman Patra (Monthly Progress Report): the trainer's whole month of
+  // attendance, uploaded as one PDF for their lab. A trainer sees their own and those of
+  // the trainers who were in the lab before them (api/registry.py "mapp", rbac/scope.py)
   mapp: {
-    label: "Upload MAPP", pageTitle: "Upload Maasik Anusaran Praman Patra",
+    label: "Upload MAPP", pageTitle: "Upload Maasik Anushravan Praman Patra (Monthly Progress Report)",
     singular: "MAPP", addLabel: "Upload", formTitle: "Upload MAPP", group: "Daily Operations",
     searchable: false,
     columns: [
       { key: "academic_year", label: "Academic year" },
       { key: "month_label", label: "Month" },
       { key: "uploaded_on", label: "Uploaded on" },
+      { key: "uploaded_by", label: "Uploaded by" },
     ],
     fields: [
       // this academic year only (the server checks it too) - so it's shown, not asked

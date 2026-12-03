@@ -16,7 +16,7 @@ import PreviousStudents from "./PreviousStudents";
    are ignored; pasting a column of names from a spreadsheet fills the rows. */
 
 const blank = () => ({
-  admission_number: "", first_name: "", last_name: "", gender: "", dob: "", father_name: "",
+  first_name: "", last_name: "", gender: "", dob: "", father_name: "",
   mobile_primary: "", social_category_id: "", aadhaar_number: "", cwsn: false,
 });
 const isBlank = (r) => !Object.entries(r).some(([k, v]) => k !== "cwsn" && String(v || "").trim()) && !r.cwsn;
@@ -185,7 +185,7 @@ export default function AddStudents() {
         </div>
       )}
       <p className="muted add-students-hint">
-        One row per student. Every student needs the fields marked *; roll numbers are given automatically.
+        One row per student. Every student needs the fields marked *; admission and roll numbers are given automatically.
         Tip: paste a column of names from Excel into a “First name” box.
       </p>
 
@@ -193,9 +193,9 @@ export default function AddStudents() {
         <table className="data add-grid">
           <thead>
             <tr>
-              <th>#</th><th>Adm. No. *</th><th>First name *</th><th>Last name</th><th>Gender *</th>
+              <th>#</th><th>First name *</th><th>Last name</th><th>Gender *</th>
               <th>Date of birth *</th><th>Father's name *</th><th>Contact No. *</th><th>Category *</th>
-              <th>Aadhaar No. *</th><th>CWSN</th><th>Roll no.</th><th />
+              <th>Aadhaar No. *</th><th>CWSN</th><th>Admission No.</th><th>Roll no.</th><th />
             </tr>
           </thead>
           <tbody>
@@ -203,7 +203,6 @@ export default function AddStudents() {
               <Fragment key={i}>
               <tr className={errors[i] ? "has-error" : ""}>
                 <td className="muted">{i + 1}</td>
-                <td><input className="input" value={r.admission_number} onChange={(e) => put(i, "admission_number", e.target.value)} /></td>
                 <td><input className="input" value={r.first_name} onChange={(e) => put(i, "first_name", e.target.value)} onPaste={(e) => pasteNames(i, e)} /></td>
                 <td><input className="input" value={r.last_name} onChange={(e) => put(i, "last_name", e.target.value)} /></td>
                 <td>
@@ -223,6 +222,7 @@ export default function AddStudents() {
                 </td>
                 <td><input className="input" inputMode="numeric" placeholder="12 digits" maxLength={14} value={r.aadhaar_number} onChange={(e) => put(i, "aadhaar_number", e.target.value)} /></td>
                 <td className="center"><input type="checkbox" checked={r.cwsn} onChange={(e) => put(i, "cwsn", e.target.checked)} /></td>
+                <td><input className="input" value="Auto" disabled title="Given automatically when the students are saved" /></td>
                 <td><input className="input" value="Auto" disabled title="Given automatically when the students are saved" /></td>
                 <td>
                   <button type="button" className="btn btn-ghost btn-sm" title="Remove this row"
@@ -253,7 +253,8 @@ export default function AddStudents() {
       {done && (
         <div className="prefill-note" style={{ marginTop: ".8rem" }}>
           Added {done.added} to Class {done.class_grade} {done.section} ({done.academic_year}):{" "}
-          {done.students.map((s) => `${s.full_name} (${s.roll_number})`).join(", ")}. They're waiting for your admin to verify them.
+          {done.students.map((s) => `${s.full_name} (Admission No. ${s.admission_number}, Roll ${s.roll_number})`).join(", ")}.
+          They're waiting for your admin to verify them.
         </div>
       )}
       {previous && <PreviousStudents lab={lab} section={section} onClose={() => setPrevious(false)} />}

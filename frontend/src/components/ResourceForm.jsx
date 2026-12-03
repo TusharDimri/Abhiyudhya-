@@ -527,7 +527,7 @@ export default function ResourceForm({
 
     // a photo: the camera first, the gallery below it
     if (f.type === "photo")
-      return <PhotoInput value={val} label={f.label} onChange={(key) => set(f.name, key)}
+      return <PhotoInput value={val} label={f.label} cameraOnly={!!f.cameraOnly} onChange={(key) => set(f.name, key)}
         onError={(msg) => setErrors((e) => ({ ...e, [f.name]: msg || undefined }))} />;
 
     // a document (a report): a PDF only

@@ -28,6 +28,7 @@ certbot/
 *.xlsx
 # seed data for the import - holds personal data, never commit
 seed-data/
+seed-data-*/
 *.xlsx
 
 

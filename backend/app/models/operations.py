@@ -184,13 +184,17 @@ class DeptIssue(BaseModel):
 
 
 class MonthlyAttendanceReport(BaseModel):
-    """MAPP - Maasik Anusaran Praman Patra: a trainer's whole month of
-    attendance, uploaded as one PDF for an academic year and month. A trainer
-    sees only their own (rbac/scope.py: vt_own_only)."""
+    """MAPP - Maasik Anushravan Praman Patra (Monthly Progress Report): a trainer's whole month of
+    attendance, uploaded as one PDF for an academic year and month, for the
+    lab (the class) they teach. It belongs to that class: a trainer sees their
+    own, and those of the trainers who were in their lab before them - so a
+    replacement carries on with the class's papers - but not a colleague's who
+    is still in the lab (rbac/scope.py: vt_inherited)."""
     __tablename__ = "monthly_attendance_report"
-    vt_own_only = True
+    vt_inherited = True
     organisation_id = db.Column(GUID(), db.ForeignKey("organisation.id"), nullable=False, index=True)
     school_id = db.Column(GUID(), db.ForeignKey("school.id"), index=True)
+    lab_id = db.Column(GUID(), db.ForeignKey("lab.id"), index=True)
     trainer_id = db.Column(GUID(), db.ForeignKey("trainer.id"), nullable=False, index=True)
     academic_year = db.Column(db.String(20), nullable=False, index=True)
     month = db.Column(db.Integer, nullable=False, index=True)    # 1-12

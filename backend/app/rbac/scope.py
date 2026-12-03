@@ -25,9 +25,12 @@ def _has(model, attr):
 def _indirect_anchors():
     from app.models.student import Student
     from app.models.operations import LabEquipment, DailyAttendance, FieldVisit, GuestLecture, ClassAttendance
-    from app.models.lab import Module, Unit
+    from app.models.lab import Lab, Module, Unit
 
     return {
+        # a trainer's issue carries their lab, not a school: scoped through it
+        # (without this a district manager saw every district's VT issues)
+        "vt_issue": ("lab_id", Lab),
         "assessment": ("student_id", Student),
         "employer_student_map": ("student_id", Student),
         "ojt_placement": ("student_id", Student),
@@ -121,13 +124,25 @@ def apply_scope(query, model, user):
 
     if role == Role.TRAINER.value:
         lab_ids = [l.id for l in user.labs]
-        if getattr(model, "vt_own_only", False):
-            # a trainer's own papers (e.g. their monthly attendance PDF) - not
-            # a colleague's in the same lab
+        if getattr(model, "vt_own_only", False) or getattr(model, "vt_inherited", False):
+            from sqlalchemy import and_, exists, or_
             from app.models.lab import Trainer
             from app.extensions import db
             mine = [r[0] for r in db.session.query(Trainer.id).filter(Trainer.user_id == user.id)]
-            return query.filter(model.trainer_id.in_(mine or [None]))
+            if getattr(model, "vt_own_only", False):
+                # a trainer's own papers (their daily attendance) - not a
+                # colleague's in the same lab
+                return query.filter(model.trainer_id.in_(mine or [None]))
+            # a class's papers (the MAPP): their own, and those filed for their
+            # lab by trainers who have since left it - deleted, exited or moved
+            # on - so a replacement carries on with them; never those of a
+            # colleague still teaching in the lab
+            still_there = exists().where(
+                Trainer.id == model.trainer_id, Trainer.lab_id == model.lab_id,
+                Trainer.is_deleted.is_(False),
+                or_(Trainer.trainer_status.is_(None), Trainer.trainer_status != "exited"))
+            return query.filter(or_(model.trainer_id.in_(mine or [None]),
+                                    and_(model.lab_id.in_(lab_ids or [None]), ~still_there)))
         if model.__tablename__ == "school":
             query = query.filter(model.id == user.school_id)
         elif model.__tablename__ == "district":

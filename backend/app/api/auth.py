@@ -9,6 +9,7 @@ from flask_jwt_extended import (
 from app.extensions import db, limiter
 from app.models.user import User
 from app.rbac import login_required, current_user
+from app.rbac.decorators import SWITCHED_OFF
 from app.rbac.roles import ROLE_LABELS, Role
 from app.services import audit
 from app.utils.security import validate_password
@@ -64,7 +65,12 @@ def login():
 @bp.post("/refresh")
 @jwt_required(refresh=True)
 def refresh():
+    """A new access token - only while the account is still on: a deleted
+    trainer's 14-day refresh token stops working the moment they're removed."""
     uid = get_jwt_identity()
+    user = db.session.get(User, uid)
+    if user is None or user.is_deleted or user.status != "active":
+        abort(401, description=SWITCHED_OFF)
     return jsonify({"access_token": create_access_token(identity=uid)})
 
 

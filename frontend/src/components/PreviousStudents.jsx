@@ -60,7 +60,7 @@ export default function PreviousStudents({ lab, section, onClose }) {
                   <tr>
                     <th><input type="checkbox" checked={all} aria-label="Pick all"
                       onChange={() => setPicked(all ? new Set() : new Set(students.map((s) => s.id)))} /></th>
-                    <th>Name</th><th>Adm. no.</th><th>Class 10</th><th>Year</th><th>Status</th>
+                    <th>Name</th><th>Admission No.</th><th>Class 10</th><th>Year</th><th>Status</th>
                   </tr>
                 </thead>
                 <tbody>

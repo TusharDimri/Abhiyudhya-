@@ -7,6 +7,8 @@ from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
 from app.extensions import db
 from app.models.user import User
 
+SWITCHED_OFF = "This account has been switched off. Ask your administrator."
+
 
 def load_current_user():
     """Resolve and cache the authenticated User on `g` for this request."""
@@ -17,6 +19,11 @@ def load_current_user():
     user = db.session.get(User, uid)
     if user is None or user.is_deleted:
         abort(401, description="User no longer exists")
+    if user.status != "active":
+        # switched off (their trainer / principal record deleted, a trainer
+        # marked exited, the login disabled): a session already open ends
+        # with its next request, not when its tokens run out
+        abort(401, description=SWITCHED_OFF)
     g.current_user = user
     return user
 

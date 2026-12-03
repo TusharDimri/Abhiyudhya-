@@ -3,15 +3,23 @@
    On a phone the camera is the phone's own camera app (the `capture` input);
    on a laptop there's no such app, so the webcam opens here in a small
    window instead. Whatever is picked is uploaded and its storage key becomes
-   the field's value. */
+   the field's value.
+   cameraOnly (a trainer's daily attendance): no gallery - the photo must be
+   taken now. On every device, a phone too, the camera opens live in a window
+   here, never through a file input (a phone's file input can still offer the
+   gallery in some browsers); there's no "Choose from gallery" and no file
+   picker to fall back to if the camera won't open. */
 import { useEffect, useRef, useState } from "react";
-import { Camera, Image as ImageIcon, RefreshCw, X } from "lucide-react";
+import { Camera, Image as ImageIcon, RefreshCw, SwitchCamera, X } from "lucide-react";
 import { shrinkPhoto, uploadFile } from "../lib/upload";
 
 const isTouch = () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
 const canStream = () => !!navigator.mediaDevices?.getUserMedia;
 
-export default function PhotoInput({ value, onChange, onError, label = "Photo" }) {
+const NO_CAMERA = "The camera couldn't be opened - allow camera access in the browser and try again.";
+const NO_LIVE_CAMERA = "This browser can't open the camera here - open the portal in Chrome or Safari and allow camera access.";
+
+export default function PhotoInput({ value, onChange, onError, label = "Photo", cameraOnly = false }) {
   const cameraRef = useRef(null);
   const galleryRef = useRef(null);
   const [preview, setPreview] = useState("");      // this browser's copy, to show what was taken
@@ -38,18 +46,33 @@ export default function PhotoInput({ value, onChange, onError, label = "Photo" }
   };
 
   const openCamera = () => {
-    if (!isTouch() && canStream()) setWebcam(true);
+    if (cameraOnly) {
+      // live, here, on a phone as on a laptop - or not at all
+      if (canStream()) setWebcam(true);
+      else onError?.(NO_LIVE_CAMERA);
+    } else if (!isTouch() && canStream()) setWebcam(true);
+    else cameraRef.current?.click();
+  };
+  // the webcam wouldn't open: pick a file instead - unless it must be taken now
+  const webcamFailed = () => {
+    setWebcam(false);
+    if (cameraOnly) onError?.(NO_CAMERA);
     else cameraRef.current?.click();
   };
   const clear = () => { setPreview(""); onChange(""); };
 
   return (
     <div className="photo-input">
-      {/* the phone's camera app, and the gallery - hidden, opened by the buttons */}
-      <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden
-        onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
-      <input ref={galleryRef} type="file" accept="image/*" hidden
-        onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
+      {/* the phone's camera app, and the gallery - hidden, opened by the
+          buttons; neither exists when the photo must be taken live */}
+      {!cameraOnly && (
+        <>
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden
+            onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
+          <input ref={galleryRef} type="file" accept="image/*" hidden
+            onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
+        </>
+      )}
 
       {value ? (
         <div className="photo-done">
@@ -68,35 +91,47 @@ export default function PhotoInput({ value, onChange, onError, label = "Photo" }
           <button type="button" className="btn btn-primary" onClick={openCamera} disabled={busy}>
             <Camera size={16} /> {busy ? "Uploading…" : "Take photo"}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => galleryRef.current?.click()} disabled={busy}>
-            <ImageIcon size={16} /> Choose from gallery
-          </button>
+          {!cameraOnly && (
+            <button type="button" className="btn btn-ghost" onClick={() => galleryRef.current?.click()} disabled={busy}>
+              <ImageIcon size={16} /> Choose from gallery
+            </button>
+          )}
         </div>
       )}
 
       {webcam && (
-        <Webcam onClose={() => setWebcam(false)} onShot={(file) => { setWebcam(false); take(file); }}
-          onFail={() => { setWebcam(false); cameraRef.current?.click(); }} />
+        <Webcam cameraOnly={cameraOnly} onClose={() => setWebcam(false)}
+          onShot={(file) => { setWebcam(false); take(file); }} onFail={webcamFailed} />
       )}
     </div>
   );
 }
 
-/* The laptop's webcam, live, with a button to take the picture. */
-function Webcam({ onClose, onShot, onFail }) {
+/* The camera, live, with a button to take the picture - a laptop's webcam,
+   or a phone's (back camera first, with a switch to the front one). */
+function Webcam({ onClose, onShot, onFail, cameraOnly }) {
   const videoRef = useRef(null);
   const [error, setError] = useState("");
+  const [facing, setFacing] = useState("environment");
+  const [cameras, setCameras] = useState(0);
 
   useEffect(() => {
     let stream;
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+    let gone = false;
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false })
       .then((s) => {
+        if (gone) { s.getTracks().forEach((t) => t.stop()); return; }
         stream = s;
         if (videoRef.current) videoRef.current.srcObject = s;
+        // (a device lists its cameras only once one may be used)
+        navigator.mediaDevices.enumerateDevices?.()
+          .then((all) => !gone && setCameras(all.filter((d) => d.kind === "videoinput").length))
+          .catch(() => {});
       })
-      .catch(() => setError("The camera couldn't be opened - allow camera access in the browser, or choose from the gallery."));
-    return () => stream?.getTracks().forEach((t) => t.stop());
-  }, []);
+      .catch(() => setError(cameraOnly ? NO_CAMERA
+        : "The camera couldn't be opened - allow camera access in the browser, or choose from the gallery."));
+    return () => { gone = true; stream?.getTracks().forEach((t) => t.stop()); };
+  }, [facing]);
 
   const snap = () => {
     const v = videoRef.current;
@@ -124,8 +159,14 @@ function Webcam({ onClose, onShot, onFail }) {
         </div>
         <footer>
           <button type="button" className="btn btn-ghost" onClick={error ? onFail : onClose}>
-            {error ? "Choose a file instead" : "Cancel"}
+            {error ? (cameraOnly ? "Close" : "Choose a file instead") : "Cancel"}
           </button>
+          {!error && cameras > 1 && (
+            <button type="button" className="btn btn-ghost" onClick={() => setFacing((f) => (f === "environment" ? "user" : "environment"))}
+              aria-label="Switch between the front and back camera">
+              <SwitchCamera size={16} /> Switch
+            </button>
+          )}
           {!error && <button type="button" className="btn btn-primary" onClick={snap}><Camera size={16} /> Capture</button>}
         </footer>
       </div>

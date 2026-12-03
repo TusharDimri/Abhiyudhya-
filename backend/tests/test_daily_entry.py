@@ -1924,7 +1924,7 @@ def category(world):
 
 
 def _kid(category, n, **extra):
-    return {"admission_number": f"ADM-{n}", "first_name": f"Kid{n}", "last_name": "Test", "gender": "Female",
+    return {"first_name": f"Kid{n}", "last_name": "Test", "gender": "Female",
             "dob": "2012-05-01", "father_name": "Father", "mobile_primary": "9876500000",
             "social_category_id": category, "aadhaar_number": f"12341234{n:04d}", **extra}
 
@@ -1952,14 +1952,40 @@ def test_every_row_is_checked_and_nothing_saved_on_error(client, world, category
     before = client.get("/api/students", headers=_login(client)).get_json()["pagination"]["total"]
     r = _bulk(client, world, [_kid(category, 3),
                               _kid(category, 4, father_name="", aadhaar_number="123"),
-                              _kid(category, 5, admission_number="ADM-3")])   # same as row 1
+                              _kid(category, 5, aadhaar_number="123412340003")])   # same as row 1
     assert r.status_code == 400
     errors = {e["row"]: e["message"] for e in r.get_json()["errors"]}
     assert set(errors) == {2, 3}
     assert "Father's name" in errors[2] and "Aadhaar" in errors[2]
-    assert "already used" in errors[3]
+    assert "already registered" in errors[3]
     after = client.get("/api/students", headers=_login(client)).get_json()["pagination"]["total"]
     assert after == before
+
+
+def test_admission_numbers_are_given_never_typed(client, world, category):
+    from app.models.student import Student as S
+    r = _bulk(client, world, [_kid(category, 1, admission_number="TYPED-1"), _kid(category, 2)])
+    assert r.status_code == 201, r.get_json()
+    body = r.get_json()
+    prefix = body["academic_year"][:4]                              # the year the academic year starts
+    assert [s["admission_number"] for s in body["students"]] == [f"{prefix}0001", f"{prefix}0002"]
+    first, second = (s["id"] for s in body["students"])
+    # nor changed afterwards: the edit is saved, the number stays
+    h = _login(client)
+    r = client.patch(f"/api/students/{first}", headers=h, json={"admission_number": "X1", "father_name": "New"})
+    assert r.status_code == 200, r.get_json()
+    assert db.session.get(S, first).admission_number == f"{prefix}0001"
+    # a number typed in before they were automatic is stepped over, and a
+    # deleted student's number is never given again (they can be restored)
+    gone = db.session.get(S, second)
+    gone.admission_number, gone.is_deleted = f"{prefix}0007", True
+    db.session.commit()
+    again = _bulk(client, world, [_kid(category, 3)]).get_json()["students"][0]
+    assert again["admission_number"] == f"{prefix}0008"
+    # one added on its own gets the next one too
+    r = client.post("/api/students", headers=h, json=_new_student(world))
+    assert r.status_code == 201, r.get_json()
+    assert r.get_json()["admission_number"] == f"{prefix}0009"
 
 
 @pytest.mark.parametrize("change, message", [
@@ -2121,7 +2147,9 @@ def test_trainer_uploads_their_monthly_attendance_mapp(client, world, principal)
         assert r.status_code == 201, r.get_json()
     r = client.post("/api/mapp", headers=h, json=good)                               # this month: fine
     assert r.status_code == 201, r.get_json()
-    assert r.get_json()["month_label"] == f"{today:%B} {today.year}"
+    assert r.get_json()["month_label"] == f"{today:%B} {today.year}" and r.get_json()["uploaded_by"] == "VT"
+    from app.models.operations import MonthlyAttendanceReport
+    assert db.session.get(MonthlyAttendanceReport, r.get_json()["id"]).lab_id == world["lab"].id   # filed for the class
 
     # the list, by year and month - their own only
     mine = client.get(f"/api/mapp?academic_year={this_year}&month={month}", headers=h).get_json()["data"]
@@ -2507,3 +2535,337 @@ def test_only_the_org_admin_deletes_and_only_set_up_records(client, world):
     # daily records aren't the org admin's to delete either
     sid = str(world["students"][0].id)
     assert client.delete(f"/api/students/{sid}", headers=_as(client, "oa@x.com")).status_code == 403
+
+
+# ------------------------------------------- a student's own id
+def test_a_students_id_is_given_and_never_changes(client, world):
+    """The record's key (what everything about a student hangs off) is made by
+    the server: not taken from a new record, not changed by an edit."""
+    h = _login(client)
+    wanted = "11111111-1111-1111-1111-111111111111"
+    made = client.post("/api/students", headers=h, json={**_new_student(world), "id": wanted})
+    assert made.status_code == 201, made.get_json()
+    sid = made.get_json()["id"]
+    assert sid != wanted
+    r = client.patch(f"/api/students/{sid}", headers=h,
+                     json={"id": "22222222-2222-2222-2222-222222222222", "first_name": "Renamed"})
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()["id"] == sid
+    assert db.session.get(Student, sid).first_name == "Renamed"
+
+
+# ------------------------------- org admin / district manager: search and figures
+def _far_district(world):
+    """A second district of the organisation: a school, a lab and a trainer."""
+    first = db.session.get(District, world["school"].district_id)
+    far = District(organisation_id=world["org"].id, state_id=first.state_id, name="Far District")
+    db.session.add(far)
+    db.session.flush()
+    school = School(organisation_id=world["org"].id, district_id=far.id, name="Far School", udise_code="U2")
+    db.session.add(school)
+    db.session.flush()
+    lab = Lab(organisation_id=world["org"].id, name="Far Lab", school_id=school.id,
+              sector_id=world["lab"].sector_id, job_role_9_10_id=world["jr_low"].id)
+    db.session.add(lab)
+    db.session.flush()
+    trainer = Trainer(organisation_id=world["org"].id, full_name="Far Trainer", school_id=school.id,
+                      lab_id=lab.id, job_role_ids=str(world["jr_low"].id), phone="9876543210")
+    db.session.add(trainer)
+    db.session.commit()
+    return {"district": far, "school": school, "lab": lab, "trainer": trainer}
+
+
+def _admins(world):
+    """An org admin, and a district manager of the first district only."""
+    oa = User(organisation_id=world["org"].id, full_name="OA", email="oa@x.com", role="OA")
+    dm = User(organisation_id=world["org"].id, full_name="DM", email="dm@x.com", role="DM")
+    for u in (oa, dm):
+        u.set_password("Password@123")
+    dm.districts.append(db.session.get(District, world["school"].district_id))
+    db.session.add_all([oa, dm])
+    db.session.commit()
+
+
+def test_district_manager_sees_only_their_districts_vt_issues(client, world):
+    """A VT issue carries the trainer's lab, not a school: it is placed in a
+    district through that lab (it used to show every district's)."""
+    from app.models.operations import VTIssue
+    far = _far_district(world)
+    _admins(world)
+    near = VTIssue(organisation_id=world["org"].id, lab_id=world["lab"].id, details="near", workflow_status="open")
+    away = VTIssue(organisation_id=world["org"].id, lab_id=far["lab"].id, details="far", workflow_status="open")
+    db.session.add_all([near, away])
+    db.session.commit()
+    near_id, away_id = str(near.id), str(away.id)
+    h = _as(client, "dm@x.com")
+    assert {r["id"] for r in client.get("/api/issues", headers=h).get_json()["data"]} == {near_id}
+    assert client.get(f"/api/issues/{away_id}", headers=h).status_code in (403, 404)
+    cards = {c["key"]: c["value"] for c in client.get("/api/dashboard/summary", headers=h).get_json()["cards"]}
+    assert cards["pending_issues_action"] == 1
+    # the org admin sees both
+    h = _as(client, "oa@x.com")
+    assert {r["id"] for r in client.get("/api/issues", headers=h).get_json()["data"]} == {near_id, away_id}
+
+
+def test_lists_narrow_to_a_district_and_a_period(client, world):
+    """?in_district= (all the schools of one district) and ?date_from= /
+    ?date_to= (a dashboard number's period) on the lists."""
+    from app.models.operations import VTIssue
+    far = _far_district(world)
+    _admins(world)
+    db.session.add(Student(organisation_id=world["org"].id, school_id=far["school"].id, lab_id=far["lab"].id,
+                           class_grade="9", section="A", first_name="Faraway"))
+    db.session.add(VTIssue(organisation_id=world["org"].id, lab_id=far["lab"].id, details="far"))
+    kids = world["students"]
+    kids[0].date_of_enrolment, kids[1].date_of_enrolment = date(2026, 1, 10), date(2026, 3, 1)
+    db.session.commit()
+    h = _as(client, "oa@x.com")
+    total = lambda url: client.get(url, headers=h).get_json()["pagination"]["total"]   # noqa: E731
+    near_d, far_d = world["school"].district_id, far["district"].id
+    assert total(f"/api/students?in_district={near_d}") == 3
+    assert total(f"/api/students?in_district={far_d}") == 1
+    assert total(f"/api/issues?in_district={far_d}") == 1           # placed through its lab
+    assert total(f"/api/trainers?in_district={far_d}") == 1
+    assert total("/api/students?in_district=not-a-district") == 0
+    assert total("/api/students?date_from=2026-02-01") == 1
+    assert total("/api/students?date_to=2026-02-01") == 1
+    assert total("/api/students?date_from=2026-01-01&date_to=2026-12-31") == 2
+
+
+def test_admin_search_finds_places_and_people_in_scope(client, world):
+    far = _far_district(world)
+    _admins(world)
+    h = _as(client, "oa@x.com")
+    found = client.get("/api/search?q=far", headers=h).get_json()["results"]
+    assert {(r["kind"], r["label"]) for r in found} == {
+        ("district", "Far District"), ("school", "Far School"), ("lab", "Far Lab"), ("trainer", "Far Trainer")}
+    school = next(r for r in found if r["kind"] == "school")
+    assert school["district_id"] == str(far["district"].id) and "U2" in school["detail"]
+    trainer = next(r for r in found if r["kind"] == "trainer")
+    assert trainer["school_id"] == str(far["school"].id) and trainer["district_id"] == str(far["district"].id)
+    # by a trainer's mobile too
+    assert [r["label"] for r in client.get("/api/search?q=98765432", headers=h).get_json()["results"]] == ["Far Trainer"]
+    # too short to ask; a % typed in is looked for as it is, not a wildcard
+    assert client.get("/api/search?q=f", headers=h).get_json()["results"] == []
+    assert client.get("/api/search?q=%25%25", headers=h).get_json()["results"] == []
+    # a district manager finds only what is in their district
+    h = _as(client, "dm@x.com")
+    assert client.get("/api/search?q=far", headers=h).get_json()["results"] == []
+    assert ("school", "Sch") in {(r["kind"], r["label"]) for r in client.get("/api/search?q=sch", headers=h).get_json()["results"]}
+    # for org admins and district managers only
+    assert client.get("/api/search?q=far", headers=_as(client, "vt@x.com")).status_code == 403
+
+
+def test_breakdown_and_silent_trainers(client, world):
+    far = _far_district(world)
+    _admins(world)
+    near_trainer = db.session.query(Trainer).filter(Trainer.full_name == "VT").one()
+    db.session.add(DailyAttendance(organisation_id=world["org"].id, trainer_id=near_trainer.id,
+                                   school_id=world["school"].id, lab_id=world["lab"].id,
+                                   date=date.today(), details="Punch In", punch="in"))
+    db.session.commit()
+
+    h = _as(client, "oa@x.com")
+    d = client.get("/api/dashboard/breakdown", headers=h).get_json()
+    assert d["level"] == "district" and d["district"] is None
+    rows = {r["name"]: r for r in d["rows"]}
+    assert rows["D"] == {**rows["D"], "schools": 1, "labs": 1, "trainers": 1, "students": 3, "pending": 3,
+                         "marked": 1, "vt_issues": 0, "pr_issues": 0}
+    assert rows["Far District"] == {**rows["Far District"], "schools": 1, "trainers": 1, "students": 0, "marked": 0}
+    assert d["totals"]["trainers"] == 2 and d["totals"]["marked"] == 1
+    # one district opened: its schools, and the way back
+    far_id = str(far["district"].id)
+    one = client.get(f"/api/dashboard/breakdown?district_id={far_id}", headers=h).get_json()
+    assert one["level"] == "school" and one["can_go_back"] and [r["name"] for r in one["rows"]] == ["Far School"]
+    # the trainer who hasn't marked attendance - never, here
+    silent = client.get("/api/dashboard/silent-trainers", headers=h).get_json()
+    assert silent["total"] == 1 and silent["rows"][0]["name"] == "Far Trainer"
+    assert silent["rows"][0]["last_marked"] is None and silent["rows"][0]["district_id"] == far_id
+    # an exited trainer is no longer counted or chased
+    far["trainer"].trainer_status = "exited"
+    db.session.commit()
+    assert client.get("/api/dashboard/silent-trainers", headers=h).get_json()["total"] == 0
+    assert client.get(f"/api/dashboard/breakdown?district_id={far_id}", headers=h).get_json()["rows"][0]["trainers"] == 0
+
+    # a district manager with one district goes straight to its schools
+    h = _as(client, "dm@x.com")
+    mine = client.get("/api/dashboard/breakdown", headers=h).get_json()
+    assert mine["level"] == "school" and not mine["can_go_back"] and [r["name"] for r in mine["rows"]] == ["Sch"]
+    assert client.get(f"/api/dashboard/breakdown?district_id={far_id}", headers=h).status_code == 404
+    assert client.get("/api/dashboard/silent-trainers", headers=h).get_json()["total"] == 0
+    # for org admins and district managers only
+    assert client.get("/api/dashboard/breakdown", headers=_as(client, "vt@x.com")).status_code == 403
+
+
+def test_a_trainer_who_leaves_is_signed_out_at_once(client, world):
+    """Deleting a trainer, or marking them exited, switches their login off -
+    and a session already open ends with its next request: neither its access
+    token nor its 14-day refresh token works any more. Back at work (active
+    again, or restored), they can sign in again."""
+    from flask import g
+    _admins(world)
+    vt = db.session.query(User).filter(User.email == "vt@x.com").one()
+    tid = str(db.session.query(Trainer).filter(Trainer.user_id == vt.id).one().id)
+
+    def session():
+        g.pop("current_user", None)
+        r = client.post("/api/auth/login", json={"email": "vt@x.com", "password": "Password@123"})
+        if r.status_code != 200:
+            return r.status_code
+        body = r.get_json()
+        return ({"Authorization": f"Bearer {body['access_token']}"},
+                {"Authorization": f"Bearer {body['refresh_token']}"})
+
+    def works(tokens):
+        access, refresh = tokens
+        g.pop("current_user", None)
+        a = client.get("/api/auth/me", headers=access).status_code
+        g.pop("current_user", None)
+        return a, client.post("/api/auth/refresh", headers=refresh).status_code
+
+    def as_admin(method, path, **kw):
+        r = getattr(client, method)(path, headers=_as(client, "oa@x.com"), **kw)
+        assert r.status_code == 200, r.get_json()
+
+    open_session = session()
+    assert works(open_session) == (200, 200)
+    # marked exited: the open session ends, and they can't sign in again
+    as_admin("patch", f"/api/trainers/{tid}", json={"trainer_status": "exited"})
+    assert works(open_session) == (401, 401)
+    assert session() == 403
+    # back at work: they can
+    as_admin("patch", f"/api/trainers/{tid}", json={"trainer_status": "active"})
+    open_session = session()
+    assert works(open_session) == (200, 200)
+    # a login switched off by hand stays off through other edits of the trainer
+    db.session.get(User, vt.id).status = "disabled"
+    db.session.commit()
+    as_admin("patch", f"/api/trainers/{tid}", json={"qualification": "B.Voc"})
+    assert db.session.get(User, vt.id).status == "disabled"
+    db.session.get(User, vt.id).status = "active"
+    db.session.commit()
+    # deleted: the open session ends too; restored, they're back
+    as_admin("delete", f"/api/trainers/{tid}")
+    assert works(open_session) == (401, 401)
+    as_admin("post", f"/api/trainers/{tid}/restore")
+    assert works(session()) == (200, 200)
+    # an exited trainer, deleted and restored, is still exited - and still off
+    as_admin("patch", f"/api/trainers/{tid}", json={"trainer_status": "exited"})
+    as_admin("delete", f"/api/trainers/{tid}")
+    as_admin("post", f"/api/trainers/{tid}/restore")
+    assert session() == 403
+
+
+def test_a_replacement_trainer_carries_on_with_the_labs_mapps(client, world):
+    """A MAPP belongs to the class: the trainer who takes over a lab sees the
+    MAPPs filed for it by those who taught there before - deleted, exited or
+    moved to another lab - but never a colleague's who is still in the lab."""
+    from app.models.operations import MonthlyAttendanceReport as MAPP
+    far = _far_district(world)
+    org, school, lab = world["org"].id, world["school"].id, world["lab"].id
+    me = db.session.query(Trainer).join(User, User.id == Trainer.user_id).filter(User.email == "vt@x.com").one()
+    colleague_login = User(organisation_id=org, full_name="VT Two", email="vt2@x.com", role="VT", school_id=school)
+    colleague_login.set_password("Password@123")
+    db.session.add(colleague_login)
+    db.session.flush()
+    colleague_login.labs.append(world["lab"])
+    colleague = Trainer(organisation_id=org, full_name="VT Two", school_id=school, lab_id=lab,
+                        job_role_ids=str(world["jr_high"].id), user_id=colleague_login.id)
+    deleted = Trainer(organisation_id=org, full_name="Gone", school_id=school, lab_id=lab, is_deleted=True)
+    exited = Trainer(organisation_id=org, full_name="Exited", school_id=school, lab_id=lab, trainer_status="exited")
+    moved = Trainer(organisation_id=org, full_name="Moved", school_id=far["school"].id, lab_id=far["lab"].id)
+    db.session.add_all([colleague, deleted, exited, moved])
+    db.session.flush()
+
+    def mapp(trainer, lab_id):
+        m = MAPP(organisation_id=org, school_id=school, lab_id=lab_id, trainer_id=trainer.id,
+                 academic_year="2025-26", month=5, document_url="uploads/x/m.pdf")
+        db.session.add(m)
+        db.session.flush()
+        return str(m.id)
+    mine, theirs = mapp(me, lab), mapp(colleague, lab)
+    before_me = {mapp(deleted, lab), mapp(exited, lab), mapp(moved, lab)}     # moved has left this lab
+    elsewhere = mapp(far["trainer"], far["lab"].id)
+    db.session.commit()
+
+    seen = lambda email: {r["id"] for r in client.get("/api/mapp", headers=_as(client, email)).get_json()["data"]}
+    assert seen("vt@x.com") == {mine} | before_me
+    assert seen("vt2@x.com") == {theirs} | before_me
+    h = _as(client, "vt@x.com")
+    one = client.get(f"/api/mapp/{next(iter(before_me))}", headers=h)
+    assert one.status_code == 200 and one.get_json()["uploaded_by"] in {"Gone", "Exited", "Moved"}
+    assert client.get(f"/api/mapp/{theirs}", headers=h).status_code in (403, 404)
+    assert client.get(f"/api/mapp/{elsewhere}", headers=h).status_code in (403, 404)
+
+
+def _run_migration(filename):
+    """Run one migration's upgrade() on the test database, as a deploy would."""
+    import importlib.util
+    import pathlib
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    path = pathlib.Path(__file__).resolve().parent.parent / "migrations" / "versions" / filename
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    with Operations.context(MigrationContext.configure(db.session.connection())):
+        migration.upgrade()
+    db.session.commit()
+    db.session.expire_all()
+
+
+def test_students_without_an_admission_number_are_given_one(app, world):
+    """Migration 0028 numbers the students added without one, school by school,
+    as the app numbers new ones; numbers already there are kept and stepped
+    over; running it again changes nothing."""
+    from datetime import datetime
+
+    far = _far_district(world)
+    added = iter(range(1, 60))
+
+    def kid(name, school, **kw):
+        s = Student(organisation_id=world["org"].id, school_id=school.id, class_grade="9", first_name=name,
+                    created_at=datetime(2026, 6, 1, 10, 0, next(added)), **kw)
+        db.session.add(s)
+        return s
+    typed = kid("Typed", world["school"], academic_year="2026-27", admission_number="ADM/77")
+    numbered = kid("Numbered", world["school"], academic_year="2026-27", admission_number="20260002")
+    first = kid("First", world["school"], academic_year="2026-27")
+    blank = kid("Blank", world["school"], academic_year="2026-27", admission_number="  ")
+    gone = kid("Gone", world["school"], academic_year="2026-27", is_deleted=True)
+    last_year = kid("LastYear", world["school"], academic_year="2025-26")
+    away = kid("Away", far["school"], academic_year="2026-27")
+    db.session.commit()
+
+    def run():
+        _run_migration("0028_admission_numbers.py")
+        return {s.id: s.admission_number for s in db.session.query(Student)}
+
+    numbers = run()
+    assert (numbers[typed.id], numbers[numbered.id]) == ("ADM/77", "20260002")       # kept as they were
+    assert [numbers[s.id] for s in (first, blank, gone)] == ["20260003", "20260004", "20260005"]
+    assert numbers[last_year.id] == "20250001" and numbers[away.id] == "20260001"    # per year, per school
+    assert all(numbers.values())                                                       # nobody left without one
+    in_school = [n for sid, n in numbers.items() if db.session.get(Student, sid).school_id == world["school"].id]
+    assert len(in_school) == len(set(in_school))                                       # never given twice
+    assert run() == numbers                                                            # again: nothing changes
+
+
+def test_trainers_already_exited_are_signed_out_by_the_release(app, world):
+    """Migration 0029 switches off the logins of trainers already marked exited
+    - unless the same login is still at work on another trainer record."""
+    def login(email, *records):
+        u = User(organisation_id=world["org"].id, full_name=email, email=email, role="VT")
+        u.set_password("Password@123")
+        db.session.add(u)
+        db.session.flush()
+        for status in records:
+            db.session.add(Trainer(organisation_id=world["org"].id, full_name=email, school_id=world["school"].id,
+                                   lab_id=world["lab"].id, trainer_status=status, user_id=u.id))
+        return u
+    left = login("left@x.com", "exited")
+    moved = login("moved@x.com", "exited", "active")     # exited from one record, working on another
+    working = login("working@x.com", "active")
+    db.session.commit()
+    _run_migration("0029_exited_trainers_signed_out.py")
+    assert [db.session.get(User, u.id).status for u in (left, moved, working)] == ["disabled", "active", "active"]

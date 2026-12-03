@@ -11,9 +11,10 @@
 // on the list that answers it, already filtered - not on an unfiltered screen
 // the user then has to narrow by hand.
 export const CARD_LINKS = {
-  schools: { to: "/app/schools" },
-  labs: { to: "/app/labs" },
-  trainers: { to: "/app/trainers" },
+  // (an org admin's lists also show what they deleted - the card counts only what's not)
+  schools: { to: "/app/schools", params: { deleted: "active" } },
+  labs: { to: "/app/labs", params: { deleted: "active" } },
+  trainers: { to: "/app/trainers", params: { deleted: "active" } },
   students: { to: "/app/students" },
   pending_verification: { to: "/app/students", params: { verification_status: "pending" } },
   attendance: { to: "/app/attendance" },
@@ -38,11 +39,30 @@ export const CARD_LINKS = {
   equipment_under_repair: { to: "/app/equipment" },
 };
 
-export function cardHref(key) {
-  const link = CARD_LINKS[key];
+// where a card leads for one role instead (an org admin verifies students
+// on their own tab, with Verify on each row)
+const CARD_LINKS_FOR = {
+  OA: { pending_verification: { to: "/app/students", params: { tab: "verify" } } },
+};
+
+// the cards counted over the dashboard's period (api/dashboard.py): their list
+// opens on the same period, so it shows the same records
+const RANGED_CARDS = new Set(["students", "attendance", "guest_lectures", "field_visits", "diaries",
+  "class_attendance", "assessments"]);
+
+// `period`: the dashboard's {from, to}. An admin's lists normally wait for a
+// district / school to be picked; from a card they open across everything
+// in reach (`scope=all`), already filtered.
+export function cardHref(key, role, period) {
+  const link = CARD_LINKS_FOR[role]?.[key] || CARD_LINKS[key];
   if (!link) return null;
-  const qs = new URLSearchParams(link.params || {}).toString();
-  return qs ? `${link.to}?${qs}` : link.to;
+  const params = new URLSearchParams(link.params || {});
+  params.set("scope", "all");
+  if (period && RANGED_CARDS.has(key)) {
+    if (period.from) params.set("date_from", period.from);
+    if (period.to) params.set("date_to", period.to);
+  }
+  return `${link.to}?${params.toString()}`;
 }
 
 // `?new=1` on a list screen opens its create drawer, so a shortcut can drop
@@ -71,14 +91,14 @@ export const QUICK_ACTIONS = {
   OA: [
     { label: "Add a school", icon: "schools", to: create("/app/schools") },
     { label: "Add a lab", icon: "labs", to: create("/app/labs") },
-    { label: "Students awaiting verification", icon: "students", to: "/app/students?verification_status=pending" },
+    { label: "Students awaiting verification", icon: "students", to: "/app/students?tab=verify&scope=all" },
     { label: "Users & access", icon: "users", to: "/app/admin/users" },
   ],
   DM: [
-    { label: "VT issues needing action", icon: "issues", to: "/app/issues?workflow_status=open" },
-    { label: "Principal issues needing action", icon: "principal-issues", to: "/app/principal-issues?workflow_status=open" },
-    { label: "Maintenance needing action", icon: "equipment-maintenance", to: "/app/equipment-maintenance?maintenance_status=Reported" },
-    { label: "Schools in my district", icon: "schools", to: "/app/schools" },
+    { label: "VT issues needing action", icon: "issues", to: "/app/issues?workflow_status=open&scope=all" },
+    { label: "Principal issues needing action", icon: "principal-issues", to: "/app/principal-issues?workflow_status=open&scope=all" },
+    { label: "Maintenance needing action", icon: "equipment-maintenance", to: "/app/equipment-maintenance?maintenance_status=Reported&scope=all" },
+    { label: "Schools in my district", icon: "schools", to: "/app/schools?scope=all" },
   ],
   DEPT: [
     { label: "Students", icon: "students", to: "/app/students" },

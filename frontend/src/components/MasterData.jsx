@@ -5,6 +5,10 @@ import { useBootstrap } from "../hooks/useBootstrap";
 import { MASTER_GROUP, visibleModules, groupOf } from "../lib/modules";
 import ResourcePage from "./ResourcePage";
 import DistrictManagers from "./DistrictManagers";
+import MasterSearch from "./MasterSearch";
+
+// who gets the one search box over every master list
+const SEARCH_ROLES = ["OA", "DM"];
 
 // Tabs that aren't record lists of their own: a district manager is a login
 // (with the districts they look after) - the org admin adds them here, right
@@ -44,6 +48,7 @@ export default function MasterData() {
 
   return (
     <div className="stack" style={{ gap: ".9rem" }}>
+      {SEARCH_ROLES.includes(user?.role) && <MasterSearch />}
       <nav className="tabs" aria-label="Master data">
         {tabs.map(([key, m]) => (
           <NavLink key={key} to={`/app/master/${key}`} className={({ isActive }) => `tab ${isActive ? "on" : ""}`}>
