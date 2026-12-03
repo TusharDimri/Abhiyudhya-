@@ -123,7 +123,7 @@ export default function SectionManager({ lab, classGrade, section, sections, onC
           {students.length > 0 && (
             <div className="table-wrap view-table-wrap">
               <table className="data view-table">
-                <thead><tr><th>#</th><th>Roll no.</th><th>Name</th><th>Adm. no.</th><th>Action</th></tr></thead>
+                <thead><tr><th>#</th><th>Roll no.</th><th>Name</th><th>Admission No.</th><th>Action</th></tr></thead>
                 <tbody>
                   {students.map((s, i) => (
                     <StudentRow key={s.id} s={s} n={i + 1} others={others} busy={busy}

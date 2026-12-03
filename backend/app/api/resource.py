@@ -225,6 +225,39 @@ def _capture_location(obj, payload, user):
     obj.set_location(lat, lng, accuracy, captured_at)
 
 
+def _iso_date(value):
+    try:
+        return date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None
+
+
+def _in_district(q, model, district_id):
+    """Only the records of schools in one district. A record carries its
+    school directly, or through its lab, student or equipment; anything else
+    can't be placed in a district, so nothing of it is shown."""
+    from sqlalchemy import false
+    from app.models.geography import School
+    from app.models.lab import Lab
+    from app.models.operations import LabEquipment
+    from app.models.student import Student
+    try:
+        did = uuid.UUID(str(district_id))
+    except ValueError:
+        return q.filter(false())
+    schools = db.session.query(School.id).filter(School.district_id == did)
+    if hasattr(model, "district_id"):
+        return q.filter(model.district_id == did)
+    for col in ("school_id", "linked_school_id"):
+        if hasattr(model, col):
+            return q.filter(getattr(model, col).in_(schools))
+    for col, anchor in (("lab_id", Lab), ("student_id", Student), ("equipment_id", LabEquipment)):
+        if hasattr(model, col):
+            return q.filter(getattr(model, col).in_(
+                db.session.query(anchor.id).filter(anchor.school_id.in_(schools))))
+    return q.filter(false())
+
+
 @bp.get("/<resource>")
 @login_required
 @cached_json("list_resource", ttl=60)
@@ -276,6 +309,20 @@ def list_resource(resource):
         val = request.args.get(param)
         if val:
             q = fn(q, model, _coerce(model, param, val))
+
+    # ?in_district= : a district picked over a school-level list - every school in it
+    if request.args.get("in_district"):
+        q = _in_district(q, model, request.args["in_district"])
+
+    # ?date_from= / ?date_to= : the period a dashboard number counted, so the
+    # list it opens shows the same records
+    if cfg.date_field and hasattr(model, cfg.date_field):
+        col = getattr(model, cfg.date_field)
+        day_from, day_to = _iso_date(request.args.get("date_from")), _iso_date(request.args.get("date_to"))
+        if day_from:
+            q = q.filter(col >= day_from)
+        if day_to:
+            q = q.filter(col <= day_to)
 
     if cfg.page_by:
         return jsonify(_grouped_page(cfg, q))
@@ -424,14 +471,25 @@ def _deleted_parent(obj):
     return None
 
 
-def _login_of(obj, status):
-    """A deleted trainer / principal can't sign in; restored, they can again
-    (the login is switched off, never removed)."""
+def sync_login(obj):
+    """A trainer's / principal's login follows them: off once they've left -
+    deleted, or a trainer marked exited - and on again when they're restored
+    or back at work (switched off, never removed; rbac/decorators.py ends a
+    session already open)."""
+    from sqlalchemy import or_
     from app.models.user import User
     if getattr(obj, "user_id", None):
         login = db.session.get(User, obj.user_id)
         if login and not login.is_deleted:
-            login.status = status
+            left = getattr(obj, "is_deleted", False) or getattr(obj, "trainer_status", None) == "exited"
+            if left and hasattr(obj, "trainer_status"):
+                # the same login still at work on another trainer record (moved
+                # to a new lab as a new record): it stays on
+                model = type(obj)
+                left = not db.session.query(model.id).filter(
+                    model.user_id == obj.user_id, model.id != obj.id, model.is_deleted.is_(False),
+                    or_(model.trainer_status.is_(None), model.trainer_status != "exited")).first()
+            login.status = "disabled" if left else "active"
 
 
 @bp.post("/<resource>/<uid>/restore")
@@ -461,7 +519,7 @@ def restore_resource(resource, uid):
             db.session.rollback()
             abort(400, description=err)
     if cfg.profile_role:
-        _login_of(obj, "active")
+        sync_login(obj)          # an exited trainer stays switched off
     audit.record(user, "restore", cfg.model.__tablename__, obj.id, after={"restored": True})
     db.session.commit()
     return jsonify({"restored": True, "id": str(obj.id)})
@@ -589,6 +647,8 @@ def create_resource(resource):
     # in this one response and is never shown again
     login = (_create_login(cfg, obj, user, payload) if cfg.creates_login
              else _create_login(cfg, obj, user) if cfg.profile_role and not obj.user_id else None)
+    if login:
+        sync_login(obj)          # (a trainer added as already exited gets a login that's off)
 
     # Verify the newly created row is inside the creator's scope.
     if not can_access_row(obj, user):
@@ -692,7 +752,7 @@ def delete_resource(resource, uid):
     if hasattr(obj, "updated_by"):
         obj.updated_by = user.id
     if cfg.profile_role:
-        _login_of(obj, "disabled")
+        sync_login(obj)
     audit.record(user, "delete", cfg.model.__tablename__, obj.id, before=before)
     db.session.commit()
     return jsonify({"deleted": True, "id": str(obj.id)})

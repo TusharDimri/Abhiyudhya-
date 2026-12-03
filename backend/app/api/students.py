@@ -1,20 +1,21 @@
 """Adding students - many at once.
 
 POST /api/students/bulk
-    {lab_id, class_grade, section, students: [{admission_number, first_name,
+    {lab_id, class_grade, section, students: [{first_name,
      last_name, gender, dob, father_name, mobile_primary, social_category_id,
      aadhaar_number, roll_number, cwsn}]}
 
-Every student must have: admission number, first name, gender, date of birth,
-father's name, contact number, category and Aadhaar number. Admission numbers
-are unique within the school, Aadhaar numbers within the organisation.
+Every student must have: first name, gender, date of birth, father's name,
+contact number, category and Aadhaar number. Aadhaar numbers are unique
+within the organisation.
 
 The trainer picks the class (9-12, whichever the lab runs) and section once
 and types one row per student.
 Every row is checked first; if any is wrong nothing is saved and the answer
 lists each problem by row, so the page can point at it. School, job role and
-academic year are worked out (from the lab, the class and today's date);
-roll numbers left blank are given the next free ones ("9A-07").
+academic year are worked out (from the lab, the class and today's date).
+Roll numbers ("9A-07") and admission numbers ("20260042") are always given,
+never typed: any sent are ignored.
 """
 import re
 from datetime import date
@@ -53,6 +54,30 @@ def _next_rolls(lab, class_grade, section, year, count):
     return [f"{class_grade}{section}-{top + i:02d}" for i in range(1, count + 1)], used
 
 
+def next_admission_numbers(school_id, academic_year, count):
+    """The next `count` admission numbers of a school: the year the academic
+    year starts, then a running number ("20260001", "20260002" ...), unique
+    within the school. Numbers typed in before they were automatic are kept
+    and stepped over; a deleted student's number is never given again (they
+    can be restored). The school's row is locked until the caller commits, so
+    two trainers adding students at once can't be given the same numbers."""
+    from app.models.geography import School
+
+    db.session.query(School.id).filter(School.id == school_id).with_for_update().first()
+    prefix = str(academic_year or date.today().year)[:4]
+    taken = {r[0] for r in db.session.query(Student.admission_number).filter(
+        Student.school_id == school_id, Student.admission_number.isnot(None))}
+    pattern = re.compile(rf"^{re.escape(prefix)}(\d{{4}})$")
+    n = max((int(m.group(1)) for a in taken if (m := pattern.match(a))), default=0)
+    out = []
+    while len(out) < count:
+        n += 1
+        number = f"{prefix}{n:04d}"
+        if number not in taken:
+            out.append(number)
+    return out
+
+
 @bp.post("/bulk")
 @login_required
 def add_students():
@@ -88,22 +113,15 @@ def add_students():
     from app.api import enums
     genders = enums.values("genders")
     auto, used = _next_rolls(lab, class_grade, section, year, len(rows))
-    taken_admissions = {r[0] for r in db.session.query(Student.admission_number).filter(
-        Student.school_id == lab.school_id, Student.is_deleted.is_(False), Student.admission_number.isnot(None))}
     taken_aadhaar = {r[0] for r in db.session.query(Student.aadhaar_number).filter(
         Student.organisation_id == user.organisation_id, Student.is_deleted.is_(False),
         Student.aadhaar_number.isnot(None))}
-    batch_admissions, batch_aadhaar = set(), set()
+    batch_aadhaar = set()
     auto_iter = iter(auto)
     errors, clean, rolls_in_batch = [], [], set()
     for i, raw in enumerate(rows, start=1):
         raw = raw if isinstance(raw, dict) else {}
         problems = []
-        admission = (raw.get("admission_number") or "").strip()
-        if not admission:
-            problems.append("admission number is missing")
-        elif admission in taken_admissions or admission in batch_admissions:
-            problems.append(f"admission number {admission} is already used")
         first = (raw.get("first_name") or "").strip()
         if not first:
             problems.append("first name is missing")
@@ -147,9 +165,8 @@ def add_students():
             continue
         roll = next(auto_iter)   # always the next free one - never typed in
         rolls_in_batch.add(roll)
-        batch_admissions.add(admission)
         batch_aadhaar.add(aadhaar)
-        clean.append(dict(admission_number=admission, first_name=first,
+        clean.append(dict(first_name=first,
                           last_name=(raw.get("last_name") or "").strip() or None,
                           gender=gender, dob=dob, father_name=father, mobile_primary=mobile,
                           social_category_id=cat, aadhaar_number=aadhaar, cwsn=bool(raw.get("cwsn")),
@@ -159,11 +176,13 @@ def add_students():
                         "errors": errors}), 400
 
     made = []
-    for row in clean:
+    # admission numbers too are always given, never typed in
+    admissions = next_admission_numbers(lab.school_id, year, len(clean))
+    for row, admission in zip(clean, admissions):
         s = Student(organisation_id=user.organisation_id, school_id=lab.school_id, lab_id=lab.id,
                     job_role_id=job_role, academic_year=year, class_grade=class_grade, section=section,
                     date_of_enrolment=date.today(), verification_status="pending",
-                    enrolment_status="Studying", created_by=user.id, **row)
+                    enrolment_status="Studying", created_by=user.id, admission_number=admission, **row)
         db.session.add(s)
         made.append(s)
     db.session.flush()
@@ -174,7 +193,8 @@ def add_students():
     db.session.commit()
     return jsonify({
         "added": len(made), "class_grade": class_grade, "section": section, "academic_year": year,
-        "students": [{"id": str(s.id), "full_name": s.full_name, "roll_number": s.roll_number} for s in made],
+        "students": [{"id": str(s.id), "full_name": s.full_name, "roll_number": s.roll_number,
+                      "admission_number": s.admission_number} for s in made],
     }), 201
 
 

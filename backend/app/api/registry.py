@@ -675,6 +675,13 @@ def _validate_student(instance, user, is_create=False):
             return "Another student already has this Aadhaar number."
     if instance.mobile_primary and not STUDENT_MOBILE.match(str(instance.mobile_primary).replace(" ", "")):
         return "Contact number must be 10 digits starting 6-9."
+    if is_create and not instance.admission_number and instance.school_id:
+        # never typed in (it isn't writable): the school's next number
+        from datetime import date
+        from app.api.students import next_admission_numbers
+        from app.services.academic_year import academic_year_for
+        year = instance.academic_year or academic_year_for(instance.organisation_id, date.today())
+        instance.admission_number = next_admission_numbers(instance.school_id, year, 1)[0]
     if instance.admission_number:
         instance.admission_number = str(instance.admission_number).strip()
         clash = db.session.query(M.Student.id).filter(
@@ -729,6 +736,16 @@ def _stamp_vtp(trainer, user, created, changed):
     org = db.session.get(Organisation, trainer.organisation_id)
     if org:
         trainer.vtp_name = org.initials
+
+
+def _saved_trainer(trainer, user, created, changed):
+    _stamp_vtp(trainer, user, created, changed)
+    # marked exited: they can't sign in any more; back as active / substitute:
+    # they can again (only when the status itself changed - a login an admin
+    # switched off by hand stays off through other edits)
+    if not created and "trainer_status" in (changed or ()):
+        from app.api.resource import sync_login
+        sync_login(trainer)
 
 
 def _validate_lab(instance, user, is_create=False):
@@ -953,7 +970,7 @@ register(ResourceConfig(
     sortable=["full_name", "created_at"], default_sort=("full_name", "asc"),
     computed=_school_name,
     validate=_validate_trainer,
-    on_saved=_stamp_vtp,
+    on_saved=_saved_trainer,
 ))
 
 # ---- masters ----
@@ -1090,8 +1107,9 @@ register(ResourceConfig(
               "stream", "mobile_primary", "mobile_secondary", "whatsapp_number",
               "cwsn", "social_category_id", "date_of_enrolment", "photo_url",
               "had_vocational_9_10", "continuing_same_trade",
-              # (verification is not edited here - only an admin's Verify sets it)
-              "admission_number", "aadhaar_number", "status"],
+              # (verification is not edited here - only an admin's Verify sets it;
+              # nor the admission number - always given, see _validate_student)
+              "aadhaar_number", "status"],
     search=["first_name", "last_name", "roll_number", "admission_number", "email"],
     filters=["school_id", "lab_id", "job_role_id", "class_grade", "section",
              "academic_year", "verification_status", "enrolment_status", "cwsn", "leaving_stage"],
@@ -1172,12 +1190,13 @@ def _this_academic_year(org_id):
 
 
 def _prepare_mapp(instance, user):
-    """Uploaded by a trainer, for themselves (and their school)."""
+    """Uploaded by a trainer, for the lab (class) they teach - it stays with
+    the lab when they leave, for whoever takes over."""
     from app.extensions import db
     trainer = db.session.query(M.Trainer).filter(M.Trainer.user_id == user.id, M.Trainer.is_deleted.is_(False)).first()
     if trainer is None:
-        return "Only a trainer uploads their monthly attendance."
-    instance.trainer_id, instance.school_id = trainer.id, trainer.school_id
+        return "Only a trainer uploads their Monthly Progress Report (MAPP)."
+    instance.trainer_id, instance.school_id, instance.lab_id = trainer.id, trainer.school_id, trainer.lab_id
     return None
 
 
@@ -1217,12 +1236,13 @@ def _mapp_display(obj):
         src = None
     return {"month_label": f"{MONTHS[obj.month - 1]} {start.year}" if start else None,
             "uploaded_on": obj.created_at.strftime("%d/%m/%Y") if obj.created_at else None,
+            "uploaded_by": _trainer_name(obj),     # a predecessor's, once they've left the lab
             "document_src": src}
 
 
 register(ResourceConfig(
     # "Upload MAPP" - the trainer's own page, below Daily Attendance
-    name="mapp", model=M.MonthlyAttendanceReport, label="Monthly Attendance (MAPP)",
+    name="mapp", model=M.MonthlyAttendanceReport, label="Monthly Progress Report (MAPP)",
     write_roles=[VT], edit_roles=[],
     writable=["academic_year", "month", "document_url"],
     required={"academic_year": "Academic year", "month": "Month", "document_url": "The PDF"},

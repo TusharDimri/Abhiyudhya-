@@ -2,17 +2,21 @@
      org admin     District -> School (a state, for the districts list)
      super admin   Organisation first, then the same
    `needs` is how far a list goes: "org" (set-up lists), "state", "district"
-   or "school". */
+   or "school". Each level can also be picked as a whole ("All districts",
+   "All schools" of a district) - which is how a dashboard number opens its
+   list across everything. */
 import { useQuery } from "@tanstack/react-query";
 import { Compass } from "lucide-react";
 import api from "../lib/api";
+import { ALL, pickedId } from "../lib/orgScope";
 
-function Pick({ label, value, options, onChange, placeholder, disabled }) {
+function Pick({ label, value, options, onChange, placeholder, disabled, all }) {
   return (
     <label className="scope-pick">
       <span>{label}</span>
       <select className={`select ${value ? "on" : ""}`} value={value || ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         <option value="">{placeholder}</option>
+        {all && <option value={ALL}>{all}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>
@@ -37,13 +41,15 @@ export default function ScopePicker({ needs, scope, setScope, boot, isSA, aside 
   const wantsPlace = needs !== "org";
   const saStates = useOrgList("states", org, "", isSA && needs === "state");
   const saDistricts = useOrgList("districts", org, "", isSA && ["district", "school"].includes(needs));
-  const saSchools = useOrgList("schools", org, scope.district_id ? `&district_id=${scope.district_id}` : "",
-    isSA && needs === "school" && !!scope.district_id);
+  const districtId = pickedId(scope.district_id);
+  const allDistricts = scope.district_id === ALL;
+  const saSchools = useOrgList("schools", org, districtId ? `&district_id=${districtId}` : "",
+    isSA && needs === "school" && !!districtId);
 
   const states = isSA ? saStates.data || [] : opts.states || [];
   const districts = isSA ? saDistricts.data || [] : opts.districts || [];
   const schools = isSA ? saSchools.data || []
-    : (opts.schools || []).filter((s) => !scope.district_id || String(s.district_id) === String(scope.district_id));
+    : (opts.schools || []).filter((s) => !districtId || String(s.district_id) === String(districtId));
   const orgFirst = isSA && !org;
 
   return (
@@ -53,17 +59,18 @@ export default function ScopePicker({ needs, scope, setScope, boot, isSA, aside 
           onChange={(v) => setScope({ organisation_id: v, state_id: "", district_id: "", school_id: "" })} />
       )}
       {wantsPlace && needs === "state" && (
-        <Pick label="State" value={scope.state_id} options={states} disabled={orgFirst}
+        <Pick label="State" value={scope.state_id} options={states} disabled={orgFirst} all="All states"
           placeholder={orgFirst ? "Select an organisation first" : "Select a state"}
           onChange={(v) => setScope({ ...scope, state_id: v })} />
       )}
       {wantsPlace && ["district", "school"].includes(needs) && (
-        <Pick label="District" value={scope.district_id} options={districts} disabled={orgFirst}
+        <Pick label="District" value={scope.district_id} options={districts} disabled={orgFirst} all="All districts"
           placeholder={orgFirst ? "Select an organisation first" : "Select a district"}
           onChange={(v) => setScope({ ...scope, district_id: v, school_id: "" })} />
       )}
       {wantsPlace && needs === "school" && (
-        <Pick label="School" value={scope.school_id} options={schools} disabled={!scope.district_id}
+        <Pick label="School" value={allDistricts ? ALL : scope.school_id} options={schools}
+          disabled={!scope.district_id || allDistricts} all={allDistricts ? "All schools" : "All schools in this district"}
           placeholder={scope.district_id ? "Select a school" : "Select a district first"}
           onChange={(v) => setScope({ ...scope, school_id: v })} />
       )}

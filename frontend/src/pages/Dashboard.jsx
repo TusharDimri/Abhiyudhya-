@@ -7,6 +7,7 @@ import api from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useBootstrap } from "../hooks/useBootstrap";
 import { BarCard, StatusPie, TrendCard } from "../components/Charts";
+import { PlaceBreakdown, SilentTrainers } from "../components/PlaceAnalytics";
 import DateRange from "../components/DateRange";
 import { isoDaysAgo } from "../lib/dates";
 import { cardHref, QUICK_ACTIONS, DASHBOARD_SUBTITLE, VERIFICATION_LABELS } from "../lib/roleUi";
@@ -34,11 +35,14 @@ const ACCENT = {
   endorsed: "good", placements: "good", issues_resolved: "good", pr_issues_resolved: "good",
 };
 
-// which charts each role sees (relevant-only, spec Part 5.20)
+// which charts each role sees (relevant-only, spec Part 5.20). An org admin
+// and a district manager also get the place-by-place view (PlaceAnalytics.jsx)
+// in place of "by activity type" - attendance is Punch In / Punch Out now,
+// with no activity type to split by.
 const ROLE_CHARTS = {
   SA: ["trend", "activity", "verification", "endorsement", "school"],
-  OA: ["trend", "activity", "verification", "endorsement", "school"],
-  DM: ["trend", "activity", "verification", "school"],
+  OA: ["places", "silent", "trend", "verification", "endorsement", "school"],
+  DM: ["places", "silent", "trend", "verification", "school"],
   DEPT: ["trend", "activity", "verification", "endorsement", "school"],
   PR: ["trend", "activity", "endorsement"],
   VT: ["trend", "verification"],
@@ -111,7 +115,7 @@ export default function Dashboard() {
               </div>
             ))
           : cards.map((c) => {
-              const href = cardHref(c.key);
+              const href = cardHref(c.key, user?.role, range);
               const body = (
                 <>
                   <div className="ico"><KpiIcon k={c.key} /></div>
@@ -142,6 +146,8 @@ export default function Dashboard() {
         </div>
       )}
 
+      {show("places") && <PlaceBreakdown role={user?.role} />}
+
       <div className="chart-grid">
         {show("trend") && (
           <TrendCard
@@ -151,6 +157,7 @@ export default function Dashboard() {
             loading={trend.isLoading}
           />
         )}
+        {show("silent") && <SilentTrainers />}
         {show("activity") && (
           <BarCard title="Attendance by activity type" subtitle="What trainers spent time on" data={byAct.data?.data} loading={byAct.isLoading} labelKey="activity" valueKey="count" />
         )}

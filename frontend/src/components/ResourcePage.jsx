@@ -1,11 +1,11 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import Icon from "./Icon";
-import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Plus, Search } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Plus, Search, X } from "lucide-react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
 import { MODULES, groupOf, labelOf, ORG_ADMIN_SCOPE } from "../lib/modules";
-import { useOrgScope } from "../lib/orgScope";
+import { ALL, pickedId, useOrgScope } from "../lib/orgScope";
 import ScopePicker, { ScopeEmpty } from "./ScopePicker";
 import { useBootstrap } from "../hooks/useBootstrap";
 import { useAuth } from "../lib/auth";
@@ -79,8 +79,13 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
   const saGate = user?.role === "SA" && resource !== "organisations";
   const gate = ["OA", "DM", "DEPT"].includes(user?.role) ? ORG_ADMIN_SCOPE[resource]
     : saGate ? { needs: "org", param: null, ...ORG_ADMIN_SCOPE[resource], withOrg: true } : null;
-  const gateValue = gate && gate.needs !== "org" ? orgScope[`${gate.needs}_id`] : null;
+  // the level the list needs, picked: one (an id) or all of them (ALL) - all
+  // districts means all their schools too
+  const gateValue = gate && gate.needs !== "org"
+    ? orgScope[`${gate.needs}_id`] || (gate.needs === "school" && orgScope.district_id === ALL ? ALL : "")
+    : null;
   const gateOpen = !gate || ((!gate.withOrg || !!orgScope.organisation_id) && (gate.needs === "org" || !!gateValue));
+  const gateId = pickedId(gateValue);   // one place picked, to ask the server for
 
   const perm = boot?.resources?.[resource];
   const canWrite = perm?.can_write && !readOnly;            // may add
@@ -129,6 +134,20 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
     () => visibleColumns(mod?.columns || [], boot?.options, profile, user?.role),
     [mod, boot?.options, profile, user?.role]
   );
+
+  // A dashboard number opens its list across everything in reach
+  // (`?scope=all`): every district, every school - its filters already applied.
+  useEffect(() => {
+    if (sp.get("scope") !== ALL) return;
+    const next = new URLSearchParams(sp);
+    next.delete("scope");
+    setSp(next, { replace: true });
+    if (gate) setOrgScope({ ...orgScope, state_id: ALL, district_id: ALL, school_id: "" });
+  }, [sp]); // eslint-disable-line
+
+  // ... and the period it counted (`?date_from=&date_to=`), shown above the
+  // list so it's clear why it's shorter - and removable
+  const period = { from: sp.get("date_from") || "", to: sp.get("date_to") || "" };
 
   // keep the search box in sync when navigating between modules
   useEffect(() => { setSearchInput(sp.get("q") || ""); }, [resource]); // eslint-disable-line
@@ -187,11 +206,15 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
     if (canDelete && !filterValues.deleted) p.set("deleted", "all");
     if (isSA && orgFilter && orgScoped && !gate) p.set("organisation_id", orgFilter);
     if (gate?.withOrg && orgScope.organisation_id) p.set("organisation_id", orgScope.organisation_id);
-    if (gate?.param && gateValue) p.set(gate.param, gateValue);
+    if (gate?.param && gateId) p.set(gate.param, gateId);
+    // all the schools of one district
+    else if (gate?.needs === "school" && pickedId(orgScope.district_id)) p.set("in_district", orgScope.district_id);
+    if (period.from) p.set("date_from", period.from);
+    if (period.to) p.set("date_to", period.to);
     for (const [k, v] of Object.entries(fixedParams || {})) p.set(k, v);
     if (focusId) p.set("focus", focusId);   // the server picks the page that holds it
     return p.toString();
-  }, [page, pageSize, q, sort, order, filterValues, canDelete, isSA, orgFilter, orgScoped, gate?.param, gate?.withOrg, gateValue, orgScope.organisation_id, fixedParams, focusId]); // eslint-disable-line
+  }, [page, pageSize, q, sort, order, filterValues, canDelete, isSA, orgFilter, orgScoped, gate?.param, gate?.withOrg, gate?.needs, gateId, orgScope.district_id, orgScope.organisation_id, fixedParams, focusId, period.from, period.to]); // eslint-disable-line
 
   const list = useQuery({
     queryKey: ["list", resource, apiParams],
@@ -380,7 +403,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
 
       {gateOpen && mod.yearlyTarget && (
         <TargetProgress
-          schoolId={gate?.needs === "school" ? gateValue : undefined}
+          schoolId={gate?.needs === "school" ? gateId || undefined : undefined}
           resource={resource}
           picked={{ academic_year: sp.get("academic_year"), class_grade: sp.get("class_grade"), lab_id: sp.get("lab_id") }}
           // show exactly the records counted towards that level and year
@@ -422,8 +445,21 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         onChange={(col, val) => patch({ [col]: val })}
         onClear={() => patch(Object.fromEntries(filterCols.map((c) => [c, ""])))}
         aside={toolbarRow ? null : pageSizeBox}
-        schoolId={gate?.needs === "school" ? gateValue : undefined}
+        schoolId={gate?.needs === "school" ? gateId || undefined : undefined}
       />
+
+      {(period.from || period.to) && (
+        <div className="period-chip">
+          <CalendarRange size={14} />
+          <span>
+            {period.from && period.to ? `${toDMY(period.from)} – ${toDMY(period.to)}`
+              : period.from ? `From ${toDMY(period.from)}` : `Up to ${toDMY(period.to)}`}
+            <span className="muted"> · the dashboard's period</span>
+          </span>
+          <button type="button" className="period-clear" onClick={() => patch({ date_from: "", date_to: "" })}
+            aria-label="Show every date"><X size={13} /> Every date</button>
+        </div>
+      )}
 
       {shownColumns.some((c) => c.dot === "distance") && <DistanceLegend />}
       {shownColumns.some((c) => c.dot === "endorsement") && <EndorsementLegend />}
@@ -476,8 +512,8 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
           initial={editing.id ? editing : null}
           boot={boot}
           context={gate ? {
-            ...formContext, state_id: orgScope.state_id, district_id: orgScope.district_id,
-            school_id: orgScope.school_id, linked_school_id: orgScope.school_id,
+            ...formContext, state_id: pickedId(orgScope.state_id), district_id: pickedId(orgScope.district_id),
+            school_id: pickedId(orgScope.school_id), linked_school_id: pickedId(orgScope.school_id),
           } : formContext}
           isSA={isSA}
           orgScoped={orgScoped}

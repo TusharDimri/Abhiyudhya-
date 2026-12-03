@@ -4,6 +4,11 @@
    logging out) starts every list afresh. */
 import { useEffect, useState } from "react";
 
+// a pick of "everything at this level": all districts, all schools of a district
+export const ALL = "all";
+// an id that was really picked (not "" and not ALL)
+export const pickedId = (v) => (v && v !== ALL ? v : "");
+
 const EVENT = "rnaf-org-scope";
 let picks = {};   // { listKey: { organisation_id, state_id, district_id, school_id } }
 
