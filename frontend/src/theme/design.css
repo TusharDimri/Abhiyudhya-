@@ -488,3 +488,15 @@ table.data.grouped tbody tr.row-missing > td:not(.cell-span) { background: #fcfc
 .silent-call { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: .3rem; font-size: .76rem; color: var(--navy-700); width: fit-content; }
 .silent-more { display: block !important; font-size: .78rem; }
 .silent-clear { color: var(--success); font-weight: 600; }
+
+/* ---- an org admin's remark, opened from the trainer's notification (RemarkPopup.jsx):
+   a card to read and close - on a phone too, not a full screen */
+.modal.remark-popup { width: min(520px, 100%); }
+.remark-popup .body { padding: 1.1rem 1.5rem 1.4rem; overflow-y: auto; }
+.remark-when { margin: 0 0 .6rem; font-size: .85rem; }
+.remark-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; color: var(--ink); }
+@media (max-width: 640px) {
+  .overlay.remark-overlay { padding: 1rem; align-items: center; }
+  .remark-overlay .modal.remark-popup { height: auto; max-height: calc(100vh - 2rem); border-radius: 14px; }
+  .remark-overlay .remark-popup .body { padding-left: 1rem; padding-right: 1rem; }
+}

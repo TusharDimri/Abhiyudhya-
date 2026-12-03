@@ -168,10 +168,12 @@ MASTER_DATA = {"states", "districts", "schools", "principals", "labs", "trainers
 # what an org admin may add: the Master Data tabs
 ORG_ADMIN_CREATES = {"states", "districts", "schools", "principals", "labs", "trainers", "academic-years",
                      "sectors", "job-roles", "social-categories",
-                     "org-issues"}   # ... and their own issues ("My Issues")
-# ... and edits it after saving (except a raised issue, which stays as raised);
-# fields other records depend on lock once used (locked_once_used)
-ORG_ADMIN_EDITS = ORG_ADMIN_CREATES - {"org-issues"}
+                     "org-issues",        # ... their own issues ("My Issues")
+                     "trainer-remarks"}   # ... and remarks on a VT (Trainers list)
+# ... and edits it after saving (except a raised issue, which stays as raised,
+# and a remark, which stays as sent); fields other records depend on lock once
+# used (locked_once_used)
+ORG_ADMIN_EDITS = ORG_ADMIN_CREATES - {"org-issues", "trainer-remarks"}
 LOCKED_MESSAGE = "Saved records can't be edited or deleted."
 
 
@@ -1252,6 +1254,58 @@ register(ResourceConfig(
     validate=_validate_mapp,
     computed=_mapp_display,
 ))
+def _prepare_trainer_remark(instance, user):
+    """Dated and timed as it is sent (India time) - only the remark is written."""
+    from datetime import datetime, timedelta
+    now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    instance.remark_date = now.date()
+    instance.remark_time = now.time().replace(second=0, microsecond=0)
+    return None
+
+
+REMARK_LONGEST = 2000
+
+
+def _validate_trainer_remark(instance, user, is_create=False):
+    """A remark goes to a trainer who can read it: one of this organisation,
+    still working, with a login that works."""
+    from app.extensions import db
+    from app.models.user import User
+    instance.remark = (instance.remark or "").strip()
+    if not instance.remark:
+        return "Write the remark."
+    if len(instance.remark) > REMARK_LONGEST:
+        return f"Keep the remark to {REMARK_LONGEST:,} characters."
+    trainer = db.session.get(M.Trainer, instance.trainer_id) if instance.trainer_id else None
+    if trainer is None or trainer.is_deleted or trainer.organisation_id != instance.organisation_id:
+        return "Choose a vocational trainer."
+    if trainer.trainer_status == "exited":
+        return f"{trainer.full_name} has left (exited), so a remark can't reach them."
+    login = db.session.get(User, trainer.user_id) if trainer.user_id else None
+    if login is None or login.is_deleted or login.status != "active":
+        return f"{trainer.full_name} has no working login, so a remark can't reach them."
+    return None
+
+
+def _saved_trainer_remark(obj, user, created, changed):
+    if created:
+        from app.services import notify
+        notify.trainer_remark(obj, user)
+
+
+register(ResourceConfig(
+    # an org admin's remark on a VT's performance - from the Remark button on
+    # the Trainers list; it reaches the VT as a notification (a popup)
+    name="trainer-remarks", model=M.TrainerRemark, label="Remark",
+    write_roles=[OA], edit_roles=[],
+    writable=["trainer_id", "remark"],
+    required={"trainer_id": "Vocational trainer", "remark": "Remark"},
+    filters=["trainer_id"],
+    sortable=["created_at"], default_sort=("created_at", "desc"),
+    prepare=_prepare_trainer_remark,
+    validate=_validate_trainer_remark,
+    on_saved=_saved_trainer_remark,
+))
 register(ResourceConfig(
     name="class-attendance", model=M.ClassAttendance, label="Class Attendance",
     on_saved=_saved_attendance("class"),
@@ -1502,6 +1556,7 @@ register(ResourceConfig(
 STAFF = ALL_ROLES                      # every role that can log in
 VIEW_ROLES = {
     "organisations": [SA, OA],
+    "trainer-remarks": [SA, OA],    # the trainer reads theirs in the notification
     "states": [SA, OA, DM],
     "districts": [SA, OA, DM],
     "schools": STAFF,

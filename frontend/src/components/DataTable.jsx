@@ -164,6 +164,10 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                           {rowActions?.includes("maintenance") && (
                             <button className="btn btn-ghost btn-sm" onClick={() => onRowAction("maintenance", r)}>Update status</button>
                           )}
+                          {/* a VT still working: an org admin's remark on their performance */}
+                          {rowActions?.includes("remark") && r.trainer_status !== "exited" && (
+                            <button className="btn btn-ghost btn-sm" onClick={() => onRowAction("remark", r)}>Remark</button>
+                          )}
                           {rowActions?.includes("history") && (
                             <button className="btn btn-ghost btn-sm" onClick={() => onRowAction("history", r)}>History</button>
                           )}

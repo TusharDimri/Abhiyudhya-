@@ -20,6 +20,7 @@ import StudentHistory, { HistoryList } from "./StudentHistory";
 import TcIssueDialog from "./TcIssueDialog";
 import ResolveDialog from "./ResolveDialog";
 import RecordView from "./RecordView";
+import RemarkForm from "./RemarkForm";
 import LoginCreated from "./LoginCreated";
 import BulkVerify from "./BulkVerify";
 import { DistanceLegend, EndorsementLegend } from "./DistanceDot";
@@ -640,7 +641,11 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         </RecordView>
       )}
 
-      {workflow && !["history", "view", "record", "tc", "leftverify", "resolve"].includes(workflow.action) && !(workflow.action === "verify" && resource === "students") && (
+      {workflow?.action === "remark" && (
+        <RemarkForm trainer={workflow.row} boot={boot} role={user?.role} onClose={() => setWorkflow(null)} />
+      )}
+
+      {workflow && !["history", "view", "record", "tc", "leftverify", "resolve", "remark"].includes(workflow.action) && !(workflow.action === "verify" && resource === "students") && (
         <WorkflowDialog
           resource={resource}
           action={workflow.action}

@@ -32,6 +32,7 @@ const ICONS = {
 const CATEGORY = {
   issue: TriangleAlert, maintenance: Wrench, equipment: Monitor, verification: UserCheck,
   attendance: CalendarCheck, guest_lecture: Mic, leaving: FileText, admin: Building2,
+  remark: MessageSquare,
 };
 
 export default function Icon({ name, size = 18, strokeWidth = 1.8, className = "" }) {

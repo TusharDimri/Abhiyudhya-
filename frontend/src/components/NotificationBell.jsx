@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { CategoryIcon } from "./Icon";
 import { Bell } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { openLink, timeAgo, useMarkRead, useMyNotifications } from "../lib/notifications";
+import { openLink, opensAsPopup, timeAgo, useMarkRead, useMyNotifications } from "../lib/notifications";
+import RemarkPopup from "./RemarkPopup";
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false);
@@ -26,10 +27,12 @@ export default function NotificationBell() {
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
 
+  const [remark, setRemark] = useState(null);     // a remark opens here, as a popup
   const pick = (n) => {
     if (!n.is_read) mark.one.mutate(n.id);
     setOpen(false);
-    openLink(n.link, navigate);
+    if (opensAsPopup(n)) setRemark(n);
+    else openLink(n.link, navigate);
   };
 
   return (
@@ -74,6 +77,7 @@ export default function NotificationBell() {
           </button>
         </div>
       )}
+      {remark && <RemarkPopup notice={remark} onClose={() => setRemark(null)} />}
     </div>
   );
 }

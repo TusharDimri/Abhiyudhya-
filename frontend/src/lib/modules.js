@@ -355,6 +355,9 @@ export const MODULES = {
       // ... and the rest of the trainer's profile
       ...trainerProfileFields(["full_name", "gender", "email", "phone", "vtp_name"]),
     ],
+    // an org admin's remark on the VT's performance: it reaches them as a
+    // notification (components/RemarkForm.jsx, api/registry.py "trainer-remarks")
+    rowActions: [{ action: "remark", roles: ["OA"] }],
   },
   "academic-years": {
     label: "Academic Years", singular: "Academic Year", icon: "📅", group: "Master Data",

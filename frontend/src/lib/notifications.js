@@ -9,8 +9,11 @@ export const NOTIFY_ROLES = ["SA", "OA", "DM", "DEPT", "PR", "VT"];
 
 export const CATEGORY_ICON = {
   issue: "⚠️", maintenance: "🔧", equipment: "🖥️", verification: "🧑‍🎓",
-  attendance: "🗓️", guest_lecture: "🎤", leaving: "📄", admin: "🏢",
+  attendance: "🗓️", guest_lecture: "🎤", leaving: "📄", admin: "🏢", remark: "💬",
 };
+
+// a remark from an org admin opens as a popup to read (RemarkPopup.jsx), not a page
+export const opensAsPopup = (n) => n?.category === "remark";
 
 export function useMyNotifications({ page = 1, pageSize = 8, unread = false, enabled = true, poll = false } = {}) {
   return useQuery({

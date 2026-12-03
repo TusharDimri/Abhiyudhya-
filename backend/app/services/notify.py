@@ -459,3 +459,15 @@ def org_admin_action(actor, action, entity, entity_id, before, after):
     _send(admins, actor, org_id=actor.organisation_id,
           title=f"{actor.full_name} {_verb(action, after).lower()} {what}" + (f": {name}" if name else ""),
           body=f"Org Admin at {org.name}" if org else "Org Admin", category="admin", link=link)
+
+
+def trainer_remark(remark, actor):
+    """An org admin's remark on a trainer's performance: to the trainer, in
+    full. It opens as a popup to read and close, not a page (the app's
+    bell and Notifications page - category "remark"). The link only stands in
+    for an app that doesn't know that yet: their dashboard (not
+    /app/notifications - that is the admins' "notifications" list, so
+    api/my_notifications.py would hide it from a trainer)."""
+    _send(trainer_user(remark.trainer_id), actor, org_id=remark.organisation_id,
+          title=f"Remark from {actor.full_name}" if actor and actor.full_name else "A remark on your work",
+          body=remark.remark, category="remark", link=f"/app/dashboard?remark={remark.id}")

@@ -201,6 +201,19 @@ class MonthlyAttendanceReport(BaseModel):
     document_url = db.Column(db.String(500), nullable=False)     # the PDF
 
 
+class TrainerRemark(BaseModel):
+    """An org admin's remark on a vocational trainer's performance (the Remark
+    button on the Trainers list). It reaches the trainer as a notification
+    that opens as a popup (services/notify.py, trainer_remark). Dated and
+    timed as it is sent, in India time; never changed once sent."""
+    __tablename__ = "trainer_remark"
+    organisation_id = db.Column(GUID(), db.ForeignKey("organisation.id"), nullable=False, index=True)
+    trainer_id = db.Column(GUID(), db.ForeignKey("trainer.id"), nullable=False, index=True)
+    remark = db.Column(db.Text, nullable=False)
+    remark_date = db.Column(db.Date, nullable=False)
+    remark_time = db.Column(db.Time, nullable=False)
+
+
 class OrgIssue(BaseModel):
     """An issue an org admin raises ("My Issues") - about their organisation,
     not one school. The super admin sees them."""
