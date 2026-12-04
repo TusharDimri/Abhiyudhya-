@@ -10,10 +10,13 @@ const STATUSES = [
 
 /* How far each level is towards its yearly target (15 guest lectures / 2
    field visits per level per academic year). Clicking a level narrows the
-   table below to exactly the records that count towards it. */
+   table below to exactly the records that count towards it. Across several
+   schools (an admin's list before a school is picked) it starts as one line -
+   how many levels met it - with every level a click away. */
 export default function TargetProgress({ resource, onPick, picked, schoolId }) {
   const [year, setYear] = useState("");
   const [status, setStatus] = useState("");
+  const [open, setOpen] = useState(false);
 
   const params = new URLSearchParams();
   if (year) params.set("academic_year", year);
@@ -32,6 +35,9 @@ export default function TargetProgress({ resource, onPick, picked, schoolId }) {
   const manyLabs = new Set(rows.map((r) => r.lab_id)).size > 1;
   const showYear = data.academic_year === "all";
   const metCount = rows.filter((r) => r.met).length;
+  const schoolCount = new Set(rows.map((r) => r.school_name)).size;
+  const folded = schoolCount > 1 && !open;
+  const levels = (n) => `level${n === 1 ? "" : "s"}`;
   const isPicked = (r) =>
     picked && picked.academic_year === r.academic_year &&
     String(picked.class_grade) === String(r.class_grade) && (!picked.lab_id || picked.lab_id === r.lab_id);
@@ -66,12 +72,18 @@ export default function TargetProgress({ resource, onPick, picked, schoolId }) {
         </div>
       ) : (
         <>
-          {!status && (
-            <div className="targets-summary">
-              <b>{metCount}</b> of <b>{rows.length}</b> level{rows.length === 1 ? "" : "s"} met the target
-            </div>
-          )}
-          <div className="targets-grid">
+          <div className="targets-summary">
+            {status === "met" ? <><b>{rows.length}</b> {levels(rows.length)} met the target</>
+              : status === "not_met" ? <><b>{rows.length}</b> {levels(rows.length)} still to meet it</>
+                : <><b>{metCount}</b> of <b>{rows.length}</b> {levels(rows.length)} met the target</>}
+            {schoolCount > 1 && <span className="muted"> · across {schoolCount} schools</span>}
+            {schoolCount > 1 && (
+              <button type="button" className="btn btn-ghost btn-sm targets-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+                {open ? "Hide the levels" : "Show every level"}
+              </button>
+            )}
+          </div>
+          {!folded && <div className="targets-grid">
             {rows.map((r) => {
               const pct = Math.min(100, Math.round((r.count / r.target) * 100));
               return (
@@ -96,7 +108,7 @@ export default function TargetProgress({ resource, onPick, picked, schoolId }) {
                 </button>
               );
             })}
-          </div>
+          </div>}
         </>
       )}
     </section>

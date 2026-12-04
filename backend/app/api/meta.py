@@ -7,6 +7,7 @@ from flask import Blueprint, request, jsonify
 
 from app.extensions import db
 from app.api.registry import REGISTRY
+from app.services.list_search import search_by
 from app.rbac import login_required, current_user, apply_scope
 from app.rbac.roles import ROLE_LABELS, Role
 from app.models.masters import Sector, JobRole, SocialCategory, AcademicYear
@@ -173,6 +174,9 @@ def bootstrap():
                 "filters": cfg.filters,
                 "sortable": cfg.sortable,
                 "search": cfg.search,
+                # what its search box finds by - its own fields and the names
+                # of what it belongs to (services/list_search.py)
+                "search_by": search_by(cfg.model, cfg.search),
                 "date_field": cfg.date_field,
             }
             # only resources this role may view (drives nav + access)

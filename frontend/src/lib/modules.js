@@ -550,7 +550,6 @@ export const MODULES = {
   assessments: {
     label: "Assessments", singular: "Assessment", icon: "🎯", group: "People & Students",
     rowActions: [{ action: "view", roles: ["DEPT"] }],   // a department login reads every detail
-    searchable: false,
     columns: [
       { key: "student_name", label: "Student" },
       { key: "name", label: "Assessment" },
@@ -581,7 +580,6 @@ export const MODULES = {
   // ---------------- DAILY OPERATIONS ----------------
   attendance: {
     label: "Daily Attendance", singular: "Attendance", icon: "🗓️", group: "Daily Operations",
-    searchable: false,
     // the trainer's own attendance for the day, with how far from the school
     // it was marked (measured by the server; never refused for distance)
     captureLocation: true,
@@ -622,7 +620,6 @@ export const MODULES = {
   mapp: {
     label: "Upload MAPP", pageTitle: "Upload Maasik Anushravan Praman Patra (Monthly Progress Report)",
     singular: "MAPP", addLabel: "Upload", formTitle: "Upload MAPP", group: "Daily Operations",
-    searchable: false,
     columns: [
       { key: "academic_year", label: "Academic year" },
       { key: "month_label", label: "Month" },
@@ -642,7 +639,6 @@ export const MODULES = {
   },
   "class-attendance": {
     label: "Class Attendance", singular: "Class Attendance", icon: "🧑‍🏫", group: "Daily Operations",
-    searchable: false,
     captureLocation: true,
     filtersFor: { PR: ["trainer_id", "lab_id", "class_grade", "section", "date", "endorsement_status"] },
     columns: [
@@ -980,7 +976,6 @@ export const MODULES = {
   "ojt-placements": {
     label: "OJT / Placement", singular: "OJT / Placement", icon: "🎓", group: "Internship & Placement",
     rowActions: [{ action: "view", roles: ["DEPT"] }],   // a department login reads every detail
-    searchable: false,
     columns: [
       { key: "student_name", label: "Student" },
       { key: "ojt_hours_logged", label: "OJT hrs" },
