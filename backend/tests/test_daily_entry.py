@@ -2923,3 +2923,51 @@ def test_an_org_admin_sends_a_vt_a_remark(client, world):
     r = client.post("/api/trainer-remarks", headers=_as(client, "oa@x.com"),
                     json={"trainer_id": str(no_login.id), "remark": "Hi"})
     assert r.status_code == 400 and "login" in r.get_json()["message"]
+
+
+def test_every_list_shows_everything_and_searches_by_its_places_and_people(client, world):
+    """A list opens with everything the user may see - no district or school
+    to pick first - and its search box takes any words: each must be found in
+    the record itself or in the name of its school (or UDISE code), district,
+    VT or student. The search only ever narrows what the user may see."""
+    from app.models.operations import FieldVisit, VTIssue
+    far = _far_district(world)
+    _admins(world)
+    org = world["org"].id
+    near = FieldVisit(organisation_id=org, school_id=world["school"].id, lab_id=world["lab"].id,
+                      organisation_name="Tata Motors", purpose="Assembly line")
+    away = FieldVisit(organisation_id=org, school_id=far["school"].id, lab_id=far["lab"].id,
+                      organisation_name="Bajaj Auto", purpose="Paint shop")
+    db.session.add_all([near, away, VTIssue(organisation_id=org, lab_id=far["lab"].id, details="Projector broken",
+                                            workflow_status="open")])
+    db.session.commit()
+    near_id, away_id = str(near.id), str(away.id)
+
+    oa = _as(client, "oa@x.com")
+    found = lambda url, term="": {r["id"] for r in client.get(   # noqa: E731
+        f"{url}?search={term}", headers=oa).get_json()["data"]}
+    assert found("/api/field-visits") == {near_id, away_id}            # no pick needed
+    assert found("/api/field-visits", "tata") == {near_id}             # its own field
+    assert found("/api/field-visits", "far school") == {away_id}       # its school, every word
+    assert found("/api/field-visits", "U2") == {away_id}               # the school's UDISE code
+    assert found("/api/field-visits", "far%20district") == {away_id}   # its district
+    assert found("/api/field-visits", "far trainer") == {away_id}      # the VT teaching in its lab
+    assert found("/api/field-visits", "  PAINT   bajaj ") == {away_id}  # any case, any spacing
+    assert found("/api/field-visits", "tata far") == set()              # every word must match
+    assert found("/api/field-visits", "%25") == set()                   # % is a character, not a wildcard
+    assert found("/api/students", "stu1") == {str(world["students"][1].id)}
+    assert len(found("/api/students", "sch")) == 3                      # the students of "Sch"
+    assert found("/api/students", "far") == set()
+    assert len(found("/api/issues", "far trainer projector")) == 1
+    # a trainer is found by their own name and school, not a colleague's
+    assert {r["full_name"] for r in client.get("/api/trainers?search=far", headers=oa).get_json()["data"]} == {"Far Trainer"}
+
+    # a district manager of the first district searches only that district
+    dm = _as(client, "dm@x.com")
+    assert {r["id"] for r in client.get("/api/field-visits?search=bajaj", headers=dm).get_json()["data"]} == set()
+    assert {r["id"] for r in client.get("/api/field-visits", headers=dm).get_json()["data"]} == {near_id}
+
+    # the box says what it searches
+    boot = client.get("/api/meta/bootstrap", headers=oa).get_json()["resources"]
+    assert boot["field-visits"]["search_by"] == ["organisation", "address", "purpose", "school", "district", "VT"]
+    assert boot["attendance"]["search_by"][-3:] == ["school", "district", "VT"]

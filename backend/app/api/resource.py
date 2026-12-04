@@ -284,10 +284,12 @@ def list_resource(resource):
         q = q.filter(model.organisation_id == _coerce(model, "organisation_id", oid))
 
     # --- search ---
-    term = request.args.get("search", "").strip()
-    if term and cfg.search:
-        clauses = [getattr(model, c).ilike(f"%{term}%") for c in cfg.search]
-        q = q.filter(or_(*clauses))
+    # any words, in the record or in its school / district / VT / student's
+    # names (services/list_search.py)
+    from app.services.list_search import search_clause
+    found = search_clause(model, cfg.search, request.args.get("search", ""))
+    if found is not None:
+        q = q.filter(found)
 
     # --- filters ---
     # A comma-separated value means "any of these" - needed because sections

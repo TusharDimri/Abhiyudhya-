@@ -394,6 +394,7 @@
 .seg button + button { border-left: 1px solid var(--line-strong); }
 .seg button.on { background: var(--navy-800); color: #fff; }
 .targets-summary { margin: .7rem 0 .2rem; font-size: .84rem; color: var(--navy-800); }
+.targets-toggle { margin-left: .6rem; }
 .targets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .6rem; margin-top: .6rem; }
 .target-tile {
   text-align: left; font: inherit; cursor: pointer; background: #fff;

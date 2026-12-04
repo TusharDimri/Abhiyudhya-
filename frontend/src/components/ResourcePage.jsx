@@ -4,9 +4,9 @@ import { CalendarRange, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, 
 import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
-import { MODULES, groupOf, labelOf, ORG_ADMIN_SCOPE } from "../lib/modules";
+import { MODULES, MASTER_GROUP, groupOf, labelOf, ORG_ADMIN_SCOPE } from "../lib/modules";
 import { ALL, pickedId, useOrgScope } from "../lib/orgScope";
-import ScopePicker, { ScopeEmpty } from "./ScopePicker";
+import ScopePicker from "./ScopePicker";
 import { useBootstrap } from "../hooks/useBootstrap";
 import { useAuth } from "../lib/auth";
 import { useToast } from "../lib/toast";
@@ -34,8 +34,11 @@ const DELETED_FILTER = {
   name: "deleted", label: "Records",
   options: [{ value: "active", label: "Active only" }, { value: "only", label: "Deleted only" }],
 };
-// the lists an org admin can also search, from the place-picker row
+// the Master Data lists an org admin or district manager can also search, from the place-picker row
 const OA_SEARCH = new Set(["districts", "schools", "principals", "labs", "trainers"]);
+
+// ["name", "school", "VT"] -> "name, school or VT"
+const wordList = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words.at(-1)}` : words[0] || "");
 const DELETED_COLUMN = { key: "deleted_state", label: "Deleted", badge: true, sortable: false,
   valueLabels: { deleted: "Yes", false: "No" } };
 
@@ -74,18 +77,15 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
   const [pageAction, setPageAction] = useState(null);
   const [searchInput, setSearchInput] = useState(sp.get("q") || "");
 
-  // nothing is listed until an admin picks where to look: an org admin a
-  // district, then a school; a super admin an organisation first, then the same
+  // an admin's list shows everything in reach to begin with - every district
+  // and school (a super admin: every organisation); picking one only narrows it
   const [orgScope, setOrgScope] = useOrgScope(scopeKey || resource);
   const saGate = user?.role === "SA" && resource !== "organisations";
   const gate = ["OA", "DM", "DEPT"].includes(user?.role) ? ORG_ADMIN_SCOPE[resource]
     : saGate ? { needs: "org", param: null, ...ORG_ADMIN_SCOPE[resource], withOrg: true } : null;
-  // the level the list needs, picked: one (an id) or all of them (ALL) - all
-  // districts means all their schools too
-  const gateValue = gate && gate.needs !== "org"
-    ? orgScope[`${gate.needs}_id`] || (gate.needs === "school" && orgScope.district_id === ALL ? ALL : "")
-    : null;
-  const gateOpen = !gate || ((!gate.withOrg || !!orgScope.organisation_id) && (gate.needs === "org" || !!gateValue));
+  // the level the list narrows to: one place (an id), or - nothing picked
+  // yet, or "All ..." - all of them (ALL; a district alone: all its schools)
+  const gateValue = gate && gate.needs !== "org" ? orgScope[`${gate.needs}_id`] || ALL : null;
   const gateId = pickedId(gateValue);   // one place picked, to ask the server for
 
   const perm = boot?.resources?.[resource];
@@ -206,7 +206,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
     for (const [k, v] of Object.entries(filterValues)) if (v !== "" && k !== "new") p.set(k, v);
     if (canDelete && !filterValues.deleted) p.set("deleted", "all");
     if (isSA && orgFilter && orgScoped && !gate) p.set("organisation_id", orgFilter);
-    if (gate?.withOrg && orgScope.organisation_id) p.set("organisation_id", orgScope.organisation_id);
+    if (gate?.withOrg && pickedId(orgScope.organisation_id)) p.set("organisation_id", orgScope.organisation_id);
     if (gate?.param && gateId) p.set(gate.param, gateId);
     // all the schools of one district
     else if (gate?.needs === "school" && pickedId(orgScope.district_id)) p.set("in_district", orgScope.district_id);
@@ -221,7 +221,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
     queryKey: ["list", resource, apiParams],
     queryFn: async () => (await api.get(`/${resource}?${apiParams}`)).data,
     placeholderData: keepPreviousData,
-    enabled: !!mod && gateOpen,
+    enabled: !!mod,
   });
 
   // the focused record arrived: stay on its page, flash its row for 2 seconds.
@@ -348,12 +348,19 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
     else patch({ sort: key, order: "asc" }, false);
   };
 
+  // Every list outside Master Data has one search box at the top, for every
+  // role: any words, found in the record or in its school, district, VT or
+  // student (api: services/list_search.py). Master Data keeps its own search
+  // above the tabs (MasterSearch.jsx) and the box in the picker row.
+  const searchBy = perm?.search_by || [];
+  const listSearch = groupOf(mod, user?.role) !== MASTER_GROUP && mod.searchable !== false && searchBy.length > 0;
   // With no search box the page size sits at the end of the filters row
   // instead of alone on a row of its own.
   // org admins narrow things down with the district / school picker and filters instead
-  const showSearch = mod.searchable !== false && (perm?.search?.length ?? 0) > 0 && !["OA", "DM", "DEPT", "SA"].includes(user?.role);
+  const showSearch = !listSearch && mod.searchable !== false && (perm?.search?.length ?? 0) > 0 && !["OA", "DM", "DEPT", "SA"].includes(user?.role);
   const toolbarRow = showSearch || (isSA && orgScoped && !gate);
-  const scopeSearch = user?.role === "OA" && !!gate && OA_SEARCH.has(resource) && (perm?.search?.length ?? 0) > 0;
+  // ... and on those Master Data tabs, a box in the picker row (org admin and district manager alike)
+  const scopeSearch = !listSearch && ["OA", "DM"].includes(user?.role) && !!gate && OA_SEARCH.has(resource) && (perm?.search?.length ?? 0) > 0;
   const pageSizeBox = (
     <select className="select pagesize" value={pageSize} onChange={(e) => patch({ page_size: e.target.value })} aria-label="Rows per page">
       {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
@@ -383,16 +390,31 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         </div>
       )}
 
-      {gate && <ScopePicker needs={gate.needs} scope={orgScope} isSA={!!gate.withOrg}
+      {listSearch && (
+        <div className="master-search list-search">
+          <div className="search-wrap">
+            <span className="search-ico"><Search size={15} /></span>
+            <input
+              className="input search"
+              placeholder={`Search by ${wordList(searchBy)}…`}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              aria-label={`Search ${(mod.pageTitle || labelOf(mod, user?.role)).toLowerCase()}`}
+            />
+            {searchInput && <button type="button" className="search-clear" onClick={() => setSearchInput("")} aria-label="Clear search"><X size={14} /></button>}
+          </div>
+        </div>
+      )}
+
+      {gate && <ScopePicker needs={gate.needs} scope={orgScope} isSA={!!gate.withOrg} allOrgs={!!gate.withOrg}
         setScope={(next) => { setOrgScope(next); patch({}); }} boot={boot}
         aside={scopeSearch && (
           <div className="search-wrap">
             <span className="search-ico"><Search size={15} /></span>
             <input
               className="input search"
-              placeholder={gateOpen ? `${mod.searchHint || `Search ${mod.label.toLowerCase()}`}…` : "Pick above first, then search…"}
+              placeholder={`${mod.searchHint || `Search ${mod.label.toLowerCase()}`}…`}
               value={searchInput}
-              disabled={!gateOpen}
               onChange={(e) => setSearchInput(e.target.value)}
               aria-label={`Search ${mod.label.toLowerCase()}`}
             />
@@ -400,9 +422,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
           </div>
         )} />}
 
-      {!gateOpen && <ScopeEmpty needs={gate.needs} label={labelOf(mod, user?.role)} isSA={!!gate.withOrg} />}
-
-      {gateOpen && mod.yearlyTarget && (
+      {mod.yearlyTarget && (
         <TargetProgress
           schoolId={gate?.needs === "school" ? gateId || undefined : undefined}
           resource={resource}
@@ -412,7 +432,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         />
       )}
 
-      {gateOpen && (<>
+      <>
       {toolbarRow && (
       <div className="toolbar">
         {showSearch && (
@@ -504,7 +524,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         <button className="btn btn-ghost btn-sm" aria-label="Next page" disabled={pg.page >= (pg.pages || 1)} onClick={() => patch({ page: pg.page + 1 }, false)}><span className="pager-word">Next </span><ChevronRight size={15} /></button>
         <button className="btn btn-ghost btn-sm" aria-label="Last page" disabled={pg.page >= (pg.pages || 1)} onClick={() => patch({ page: pg.pages }, false)}><span className="pager-word">Last </span><ChevronsRight size={15} /></button>
       </div>
-      </>)}
+      </>
 
       {editing !== null && (
         <ResourceForm
