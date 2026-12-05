@@ -198,14 +198,17 @@ def _register_cli(app):
     @click.option("--org", "org_code", required=True, help="The organisation's code, e.g. RNAF.")
     @click.option("--by", "by_email", required=True, help="The Org Admin (or Super Admin) the records are made in the name of.")
     @click.option("--commit", is_flag=True, help="Save it. Without this it's a dry run: everything checked, nothing kept.")
-    def import_seed(workbook, org_code, by_email, commit):
-        """Load the clean seed workbook (State ... Trainers) into one
-        organisation, with the same checks as the admin's forms. All or
-        nothing, safe to rerun; the trainers' logins go to a new workbook
-        beside it."""
+    @click.option("--replace", is_flag=True,
+                  help="Make the workbook all there is: hide (soft-delete) everything of the organisation first, "
+                       "except its set-up lists and admins, then load. See app/seed_import.py.")
+    def import_seed(workbook, org_code, by_email, commit, replace):
+        """Load the clean seed workbook (State ... Trainers, Principals,
+        District Managers) into one organisation, with the same checks as the
+        admin's forms. All or nothing, safe to rerun; the new logins go to a
+        new workbook beside it."""
         from app.seed_import import RowError, run_import
         try:
-            ok = run_import(workbook, org_code, by_email, commit, click.echo)
+            ok = run_import(workbook, org_code, by_email, commit, click.echo, replace=replace)
         except RowError as exc:
             raise click.ClickException(str(exc))
         if not ok:

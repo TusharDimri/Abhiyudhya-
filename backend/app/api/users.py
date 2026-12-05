@@ -55,11 +55,12 @@ class LoginError(ValueError):
     pass
 
 
-def create_login_for(role, record, actor):
+def create_login_for(role, record, actor, tell_super_admin=True):
     """The login for a trainer / principal an admin has just added: their
     email is the username, the password is generated (and must be changed at
     first login). Links the record to it. Returns {username, password} - the
-    only time the password is ever shown."""
+    only time the password is ever shown. (tell_super_admin=False: a bulk
+    load, which would bury the super admin in one notification per login.)"""
     email = (record.email or "").strip().lower()
     if not email:
         raise LoginError("Enter their email - it is their username for logging in.")
@@ -80,7 +81,7 @@ def create_login_for(role, record, actor):
     db.session.add(u)
     db.session.flush()
     record.user_id = u.id
-    audit.record(actor, "create", "app_user", u.id, after=u.public_dict())
+    audit.record(actor, "create", "app_user", u.id, after=u.public_dict(), tell_super_admin=tell_super_admin)
     return {"username": email, "password": password}
 
 
