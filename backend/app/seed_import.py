@@ -27,6 +27,17 @@ switched off. Then the workbook loads, in the same all-or-nothing go:
 - a trainer row with no school and lab keeps them where they were in the
   portal (the lab of the same sector at their school), with the job roles and
   date of joining they had.
+
+--wipe: a fresh start, and the ONE exception to "nothing is ever deleted"
+(the owner's decision of 07/12/2026, with an RDS snapshot and a backup file
+taken first). Every record of the organisation is removed from the database -
+schools, labs, people, their logins, everything entered, its notifications
+and audit trail - except the organisation itself, its org admins (and the
+super admin), and the system's set-up lists and curriculum, which the
+portal's forms need. Then the workbook loads into the empty organisation in
+the same all-or-nothing go, so nothing old is reused: every trainer,
+principal and district manager gets a new login and password. A trainer row
+with no school and lab still stays where the portal had them just before.
 """
 import os
 import re
@@ -34,7 +45,7 @@ from collections import OrderedDict
 from datetime import date, datetime
 from types import SimpleNamespace
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_, select
 from werkzeug.exceptions import HTTPException
 
 from app.extensions import db
@@ -48,6 +59,10 @@ KEPT_TABLES = {"organisation", "state", "district", "sector", "job_role", "acade
                "curriculum_module", "curriculum_unit", "curriculum_session", "audit_log"}
 REPLACED = "replaced"                # the status of what --replace hid (it is is_deleted too)
 STAFF_LOGINS = ("VT", "PR", "DM")   # the logins it switches off; org admins and department logins stay
+# what --wipe leaves: the organisation, the set-up lists and curriculum the
+# forms need, and the logins that run the portal (everything else is removed)
+WIPE_KEPT_TABLES = KEPT_TABLES - {"audit_log"}
+WIPE_KEPT_ROLES = ("OA", "SA")
 LOGIN_SHEETS = {"VT": "VT Logins", "PR": "Principal Logins", "DM": "District Manager Logins"}
 ROLE_WORDS = {"VT": "trainer", "PR": "principal", "DM": "district manager"}
 MOBILE = re.compile(r"^[6-9]\d{9}$")
@@ -99,9 +114,9 @@ def _key(v):
 
 
 class Loader:
-    def __init__(self, org, actor, replace=False):
+    def __init__(self, org, actor, replace=False, wipe=False):
         from app.api.registry import REGISTRY
-        self.org, self.actor, self.cfgs, self.replace = org, actor, REGISTRY, replace
+        self.org, self.actor, self.cfgs, self.replace, self.wipe = org, actor, REGISTRY, replace, wipe
         # what the audit trail records: the actor, without a notification per row
         self.counts = OrderedDict((s, {"created": 0, "brought back": 0, "already there": 0, "held back": 0})
                                   for s in SHEETS + OPTIONAL_SHEETS)
@@ -109,6 +124,89 @@ class Loader:
         self.logins = {role: [] for role in LOGIN_SHEETS}      # new logins, with their passwords
         self.kept = {role: 0 for role in LOGIN_SHEETS}         # logins back on, password unchanged
         self.hidden = OrderedDict()                            # --replace: table -> rows hidden
+        self.wiped = OrderedDict()                             # --wipe: table -> rows removed
+        self.before = {}                                       # --wipe: email -> where the trainer was
+
+    # -- --wipe: remove everything first ---------------------------------------
+    def wipe_everything(self):
+        """Remove every record of the organisation from the database, except
+        WIPE_KEPT_TABLES and its WIPE_KEPT_ROLES logins. Only inside the load's
+        transaction: a dry run or a problem rolls it back with the rest. Where
+        each trainer is goes into self.before first, for rows that don't say."""
+        from app.api.admin import ENTITY_NAMES
+        from app.services import audit
+        self.remember_trainers()
+        tables = db.metadata.tables
+        going = {name: t for name, t in tables.items() if name not in WIPE_KEPT_TABLES}
+        scopes = {}
+
+        def scope(t):
+            """The rows of `t` that go: the organisation's, or (a table without
+            one) those hanging off rows that go."""
+            if t.name not in scopes:
+                c = t.c
+                if t.name == "app_user":
+                    scopes[t.name] = and_(c.organisation_id == self.org.id, c.role.notin_(WIPE_KEPT_ROLES))
+                elif "organisation_id" in c:
+                    scopes[t.name] = c.organisation_id == self.org.id
+                else:
+                    parents = [fk.parent.in_(select(fk.column).where(scope(fk.column.table)))
+                               for fk in t.foreign_keys if fk.column.table.name in going]
+                    if not parents:
+                        raise RowError(f"--wipe doesn't know whose rows '{t.name}' holds - stopping.")
+                    scopes[t.name] = or_(*parents)
+            return scopes[t.name]
+
+        # 1. links between rows that go, and from the kept org admins to them,
+        #    are cut first, so the rows can go in any order the rest allows
+        for t in going.values():
+            links = sorted({fk.parent.name for fk in t.foreign_keys
+                            if fk.parent.nullable and fk.column.table.name in going})
+            if links:
+                where = t.c.organisation_id == self.org.id if t.name == "app_user" else scope(t)
+                db.session.execute(t.update().where(where).values({name: None for name in links}))
+        # 2. then the rows, a table only once nothing left still needs it
+        left = dict(going)
+        while left:
+            ready = [name for name in left
+                     if not any(fk.column.table.name == name and not fk.parent.nullable
+                                for other in left.values() if other.name != name for fk in other.foreign_keys)]
+            if not ready:
+                raise RowError("--wipe found tables that need each other: " + ", ".join(sorted(left)) + " - stopping.")
+            for name in sorted(ready):
+                t = left.pop(name)
+                n = db.session.execute(t.delete().where(scope(t))).rowcount
+                if n:
+                    self.wiped[name] = n
+        db.session.expire_all()
+        total = sum(self.wiped.values())
+        summary = ", ".join(f"{n} {ENTITY_NAMES.get(t, t.replace('_', ' '))}" for t, n in self.wiped.items())
+        audit.record(self.actor, "delete", "organisation", self.org.id, tell_super_admin=False,
+                     after={"name": f"{self.org.name}: {total} records removed by the data load (--wipe), "
+                                    f"{datetime.utcnow():%d/%m/%Y}: {summary}"})
+
+    def remember_trainers(self):
+        """Where each trainer is now (their record at work, else their latest),
+        by email - the --wipe stand-in for the records it is about to remove."""
+        from app import models as M
+        rank = lambda t: (t.is_deleted, t.trainer_status == "exited",   # noqa: E731
+                          -(t.created_at.timestamp() if t.created_at else 0))
+        best = {}
+        for t in db.session.query(M.Trainer).filter(M.Trainer.organisation_id == self.org.id):
+            email = _key(t.email)
+            if email and (email not in best or rank(t) < rank(best[email])):
+                best[email] = t
+        self.before = {email: self.place(t) for email, t in best.items()}
+
+    @staticmethod
+    def place(t):
+        """A trainer's place, as plain values that outlive their record."""
+        from app import models as M
+        school = db.session.get(M.School, t.school_id) if t.school_id else None
+        lab = db.session.get(M.Lab, t.lab_id) if t.lab_id else None
+        return SimpleNamespace(full_name=t.full_name, school_udise=school.udise_code if school else None,
+                               lab_sector_id=lab.sector_id if lab else None, lab_name=lab.name if lab else None,
+                               job_role_id_list=list(t.job_role_id_list), date_of_joining=t.date_of_joining)
 
     # -- --replace: hide everything first ------------------------------------
     def hide_everything(self):
@@ -193,17 +291,22 @@ class Loader:
         self.kept[role] += 1
 
     def placed_before(self, email):
-        """Where a trainer was, for --replace: the record it hid that was still at
-        work, else the latest it hid, else their latest earlier record."""
+        """Where a trainer was (see place()): for --replace the record it hid that
+        was still at work, else the latest it hid, else their latest earlier
+        record; for --wipe what remember_trainers() noted."""
         from app import models as M
-        if not self.replace or not email:
+        if not email:
+            return None
+        if self.wipe:
+            return self.before.get(email)
+        if not self.replace:
             return None
         rows = (db.session.query(M.Trainer)
                 .filter(M.Trainer.organisation_id == self.org.id, func.lower(M.Trainer.email) == email,
                         M.Trainer.is_deleted.is_(True))
                 .order_by(M.Trainer.created_at.desc()).all())
         rank = lambda t: (t.status != REPLACED, t.trainer_status == "exited")   # noqa: E731
-        return min(rows, key=rank) if rows else None
+        return self.place(min(rows, key=rank)) if rows else None
 
     # -- the form's rules, row by row (resource.create_resource without the request)
     def make(self, resource, values, location=None):
@@ -387,15 +490,14 @@ class Loader:
         from app.models.user import User
 
         def lab_like(before, sch):
-            """The lab of the same sector at their school, where --replace found them."""
-            old_lab = db.session.get(M.Lab, before.lab_id) if before.lab_id else None
-            if old_lab is None:
+            """The lab of the same sector at their school, where the portal had them."""
+            if before.lab_sector_id is None:
                 raise RowError(f"{before.full_name} had no lab in the portal - give their school's UDISE code and lab.")
-            labs = self.mine(M.Lab, M.Lab.school_id == sch.id, M.Lab.sector_id == old_lab.sector_id).all()
+            labs = self.mine(M.Lab, M.Lab.school_id == sch.id, M.Lab.sector_id == before.lab_sector_id).all()
             if len(labs) > 1:   # two of a sector at one school: the one of the same name
-                labs = [lab for lab in labs if _key(lab.name) == _key(old_lab.name)] or labs[:0]
+                labs = [lab for lab in labs if _key(lab.name) == _key(before.lab_name)] or labs[:0]
             if not labs:
-                sector = db.session.get(M.Sector, old_lab.sector_id)
+                sector = db.session.get(M.Sector, before.lab_sector_id)
                 raise RowError(f"{before.full_name} was on the {sector.name if sector else ''} lab at {sch.name} in the "
                                "portal, and the workbook has no such lab there - give their school's UDISE code and lab.")
             return labs[0]
@@ -406,14 +508,14 @@ class Loader:
                 if self.mine(M.Trainer, func.lower(M.Trainer.email) == email).first():
                     return False
                 before = self.placed_before(email)
-                # no school and lab: where --replace found them
+                # no school and lab: where the portal had them (--replace / --wipe)
                 if not _text(r.get("School UDISE code")) and not _text(r.get("Lab")):
-                    if before is None or before.school_id is None:
+                    if before is None or before.school_udise is None:
                         if _key(r.get("If not in the portal")) == "hold back":
                             return "held back"
                         raise RowError("Give the school's UDISE code and the lab - this trainer isn't in the portal "
                                        "to stay where they are.")
-                    sch = school_of(db.session.get(M.School, before.school_id).udise_code)
+                    sch = school_of(before.school_udise)
                     lab = lab_like(before, sch)
                 else:
                     sch = school_of(r.get("School UDISE code"))
@@ -553,10 +655,12 @@ def write_logins(logins, path, org):
     wb.save(path)
 
 
-def run_import(path, org_code, by_email, commit, echo, replace=False):
+def run_import(path, org_code, by_email, commit, echo, replace=False, wipe=False):
     from app.models.organisation import Organisation
     from app.models.user import User
 
+    if replace and wipe:
+        raise RowError("--replace and --wipe don't go together: --wipe removes everything, --replace hides it.")
     org = db.session.query(Organisation).filter(func.lower(Organisation.org_code) == _key(org_code)).first()
     if not org:
         raise RowError(f"No organisation with the code {org_code}.")
@@ -565,20 +669,31 @@ def run_import(path, org_code, by_email, commit, echo, replace=False):
         raise RowError(f"{by_email} must be this organisation's Org Admin (or the Super Admin): "
                        "the records are created in their name.")
     data = _read(path)
-    loader = Loader(org, actor, replace=replace)
+    loader = Loader(org, actor, replace=replace, wipe=wipe)
     if replace:
         loader.hide_everything()
+    if wipe:
+        loader.wipe_everything()
     loader.load(data)
-    if replace and not any(loader.counts["6 Schools"][k] for k in ("created", "brought back")):
-        loader.errors.append("6 Schools: no school would be left - --replace hides everything first, "
-                             "so the workbook must bring the schools.")
+    if (replace or wipe) and not any(loader.counts["6 Schools"][k] for k in ("created", "brought back")):
+        loader.errors.append(f"6 Schools: no school would be left - {'--replace' if replace else '--wipe'} "
+                             "clears everything first, so the workbook must bring the schools.")
 
     echo(f"{'Loading' if commit else 'Dry run (nothing is saved)'}: {os.path.basename(path)} -> {org.name}")
-    if replace:
+    if replace or wipe:
         from app.api.admin import ENTITY_NAMES
+    if replace:
         echo("First, everything already there is hidden (--replace): marked deleted, never removed.")
         for table, n in loader.hidden.items():
             echo(f"  {ENTITY_NAMES.get(table, table.replace('_', ' ')):<34} {n:>6} hidden")
+        echo("Then the workbook:")
+    if wipe:
+        kept = db.session.query(User).filter(User.organisation_id == org.id, User.role.in_(WIPE_KEPT_ROLES)).count()
+        echo("First, everything of the organisation is REMOVED (--wipe) - only the backups will have it:")
+        for table, n in loader.wiped.items():
+            echo(f"  {ENTITY_NAMES.get(table, table.replace('_', ' ')):<34} {n:>6} removed")
+        echo(f"  Kept: the organisation, its {kept} Org Admin login(s), the Super Admin, the set-up lists "
+             "and the curriculum.")
         echo("Then the workbook:")
     for sheet, c in loader.counts.items():
         if sheet in OPTIONAL_SHEETS and sheet not in data:

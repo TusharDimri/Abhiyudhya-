@@ -201,14 +201,18 @@ def _register_cli(app):
     @click.option("--replace", is_flag=True,
                   help="Make the workbook all there is: hide (soft-delete) everything of the organisation first, "
                        "except its set-up lists and admins, then load. See app/seed_import.py.")
-    def import_seed(workbook, org_code, by_email, commit, replace):
+    @click.option("--wipe", is_flag=True,
+                  help="A fresh start: REMOVE every record of the organisation first (all but its Org Admins, "
+                       "set-up lists and curriculum), then load - everyone gets a new login. Take a backup first. "
+                       "See app/seed_import.py.")
+    def import_seed(workbook, org_code, by_email, commit, replace, wipe):
         """Load the clean seed workbook (State ... Trainers, Principals,
         District Managers) into one organisation, with the same checks as the
         admin's forms. All or nothing, safe to rerun; the new logins go to a
         new workbook beside it."""
         from app.seed_import import RowError, run_import
         try:
-            ok = run_import(workbook, org_code, by_email, commit, click.echo, replace=replace)
+            ok = run_import(workbook, org_code, by_email, commit, click.echo, replace=replace, wipe=wipe)
         except RowError as exc:
             raise click.ClickException(str(exc))
         if not ok:
