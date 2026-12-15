@@ -6,6 +6,7 @@ import DateInput from "./DateInput";
 import { Plus, X } from "lucide-react";
 import { todayISO } from "../lib/dates";
 import { optionText } from "../lib/fieldOptions";
+import Select from "./Select";
 
 export const money = (n) => (n == null || n === "" ? null : `₹ ${Number(n).toLocaleString("en-IN")}`);
 export const yesNo = (v) => (v == null ? null : v ? "Yes" : "No");
@@ -97,7 +98,7 @@ export const TABLES = {
       { name: "school_type", label: "School type", type: "select", enumKey: "school_types" },
       { name: "date_of_joining", label: "DOJ", type: "date" },
       { name: "date_of_relieving", label: "DOR", type: "date" },
-      { name: "appointment_nature", label: "Appointment", type: "select", enumKey: "appointment_nature" },
+      { name: "appointment_nature", label: "Appointment", type: "select", enumKey: "trainer_appointment_nature" },
       { name: "appointment_letter", label: "Appointment letter", type: "yesno", show: (r) => yesNo(r.appointment_letter) },
       { name: "experience_certificate", label: "Experience certificate", type: "yesno", show: (r) => yesNo(r.experience_certificate) },
     ],
@@ -160,16 +161,16 @@ export function Control({ f, value, onChange, boot, disabled }) {
     return <textarea className="input" rows={2} value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   if (f.type === "yesno")
     return (
-      <select className="select" value={value == null ? "" : value ? "true" : "false"} onChange={(e) => onChange(e.target.value === "" ? null : e.target.value === "true")}>
+      <Select className="select" value={value == null ? "" : value ? "true" : "false"} onChange={(e) => onChange(e.target.value === "" ? null : e.target.value === "true")}>
         <option value="">—</option><option value="true">Yes</option><option value="false">No</option>
-      </select>
+      </Select>
     );
   if (opts)
     return (
-      <select className="select" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      <Select className="select" value={value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         <option value="">— Select —</option>
         {opts.map((o) => <option key={o.value} value={o.value}>{optionText(o.label)}</option>)}
-      </select>
+      </Select>
     );
   return (
     <input className="input" type={["number", "tel", "email"].includes(f.type) ? f.type : "text"} placeholder={f.placeholder || ""}

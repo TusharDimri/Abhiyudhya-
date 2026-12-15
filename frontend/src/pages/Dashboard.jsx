@@ -11,6 +11,7 @@ import { PlaceBreakdown, SilentTrainers } from "../components/PlaceAnalytics";
 import DateRange from "../components/DateRange";
 import { isoDaysAgo } from "../lib/dates";
 import { cardHref, QUICK_ACTIONS, DASHBOARD_SUBTITLE, VERIFICATION_LABELS } from "../lib/roleUi";
+import Select from "../components/Select";
 
 // each headline number's icon: a module's (Icon.jsx), or one of its own
 const ICONS = {
@@ -96,10 +97,10 @@ export default function Dashboard() {
         </div>
         <div className="dash-controls">
           {isSA && (
-            <select className={`select filter-ctl ${org ? "on" : ""}`} value={org} onChange={(e) => setOrg(e.target.value)}>
+            <Select className={`select filter-ctl ${org ? "on" : ""}`} value={org} onChange={(e) => setOrg(e.target.value)}>
               <option value="">All organisations</option>
               {orgOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
+            </Select>
           )}
           <DateRange value={range} preset={preset} onChange={setRange} onPreset={setPreset} />
         </div>

@@ -500,3 +500,76 @@ table.data.grouped tbody tr.row-missing > td:not(.cell-span) { background: #fcfc
   .remark-overlay .modal.remark-popup { height: auto; max-height: calc(100vh - 2rem); border-radius: 14px; }
   .remark-overlay .remark-popup .body { padding-left: 1rem; padding-right: 1rem; }
 }
+
+/* ---- every dropdown (components/Select.jsx): a box you can also type in ---- */
+.ss-input {
+  -webkit-appearance: none; appearance: none; cursor: pointer; text-overflow: ellipsis;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .85rem center; background-size: 16px;
+}
+.ss-input.open { cursor: text; }
+.ss-input::placeholder { color: var(--muted); opacity: 1; }
+.ss-input:disabled {
+  cursor: not-allowed;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23d0d5dd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.ss-input.on { background-color: var(--navy-050); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.ss-input.select-sm { padding-right: 2.1rem; background-position: right .6rem center; background-size: 14px; }
+.ss-input.pagesize { padding-right: 2.1rem; background-position: right .6rem center; }
+@media (max-width: 640px) {
+  .filterbar-ctls > .ss-input.filter-ctl { padding-right: 1.5rem; background-position: right .4rem center; }
+}
+
+.ss-pop {
+  position: fixed; z-index: 1000; overflow-y: auto; overscroll-behavior: contain;
+  background: #fff; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  box-shadow: 0 12px 28px rgba(16, 24, 40, .14), 0 2px 6px rgba(16, 24, 40, .06);
+  padding: .3rem; animation: popIn .12s ease;
+}
+.ss-opt {
+  display: flex; align-items: center; gap: .5rem; padding: .5rem .6rem; border-radius: 6px;
+  cursor: pointer; font-size: .8438rem; line-height: 1.35; color: var(--ink);
+}
+.ss-opt.active { background: var(--navy-050); }
+.ss-opt.selected { color: var(--navy-800); font-weight: 600; }
+.ss-opt.disabled { color: var(--muted); cursor: default; }
+.ss-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ss-text mark { background: #fdecc8; color: inherit; border-radius: 3px; padding: 0 1px; }
+.ss-tick { color: var(--navy-600); flex-shrink: 0; }
+.ss-box {
+  width: 16px; height: 16px; border: 1.5px solid var(--line-strong); border-radius: 4px; flex-shrink: 0;
+  display: grid; place-items: center; color: #fff; background: #fff;
+}
+.ss-box.on { background: var(--navy-800); border-color: var(--navy-800); }
+.ss-empty { padding: .6rem .7rem; color: var(--muted); font-size: .8125rem; }
+
+/* ---- Users & Access: where they work over their role; Actions pinned right ---- */
+.users-table td.place-role { white-space: normal; min-width: 12rem; max-width: 22rem; line-height: 1.35; }
+.users-table .place-role .place { display: block; color: var(--ink); font-weight: 500; }
+.users-table .place-role .role { display: block; color: var(--muted); font-size: .75rem; margin-top: .1rem; }
+table.data th.pin-end, table.data td.pin-end { position: sticky; right: 0; z-index: 1; }
+table.data td.pin-end { background: #fff; }
+table.data tbody tr:hover > td.pin-end { background: #fafbfc; }
+table.data th.pin-end { background: var(--bg-soft); z-index: 2; }
+/* a soft edge on the pinned column while rows run on under it */
+.table-wrap.runs-on th.pin-end, .table-wrap.runs-on td.pin-end {
+  box-shadow: inset 1px 0 0 var(--line), -10px 0 12px -10px rgba(16, 24, 40, .22);
+}
+
+/* ---- the name / initials at the top right open My Profile ---- */
+.topbar .user-link { display: flex; align-items: center; gap: .85rem; color: inherit; text-decoration: none; border-radius: 999px; }
+.topbar .user-link:hover .avatar, .topbar .user-link:focus-visible .avatar { box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--navy-600); }
+.topbar .user-link:hover .user-name { text-decoration: underline; text-underline-offset: 3px; }
+.topbar .user-link:focus-visible { outline: 2px solid var(--primary, var(--navy-600)); outline-offset: 3px; }
+
+/* ---- My Profile: Reset password at the top right of the header card ---- */
+.profile-hero-text { min-width: 0; }
+.profile-hero-action { margin-left: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+@media (max-width: 640px) {
+  .profile-hero { flex-wrap: wrap; }
+  .profile-hero-action { margin-left: 0; width: 100%; justify-content: center; }
+}
+/* the "note it down" reminder above Submit */
+.review-note.pw-note { display: flex; gap: .55rem; align-items: flex-start; margin: 1rem 0 0; }
+.review-note.pw-note svg { flex-shrink: 0; margin-top: .1rem; color: #b7791f; }

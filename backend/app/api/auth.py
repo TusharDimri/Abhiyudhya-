@@ -95,10 +95,11 @@ def me():
 @bp.post("/change-password")
 @login_required
 def change_password():
+    """Anyone signed in sets a new password for themselves (My Profile). Being
+    signed in is the proof asked for - not their current password; if someone
+    is locked out, their admin resets it from Users & Access."""
     user = current_user()
     data = request.get_json(silent=True) or {}
-    if not user.check_password(data.get("current_password", "")):
-        abort(400, description="Current password is incorrect")
     new = data.get("new_password") or ""
     ok, msg = validate_password(new)
     if not ok:

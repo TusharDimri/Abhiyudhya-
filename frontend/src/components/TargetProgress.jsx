@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import api from "../lib/api";
+import Select from "./Select";
 
 const STATUSES = [
   { key: "", label: "All" },
@@ -50,12 +51,12 @@ export default function TargetProgress({ resource, onPick, picked, schoolId }) {
           <span className="muted">{data.target} {data.noun} per level, every academic year</span>
         </div>
         <div className="targets-controls">
-          <select className="select filter-ctl" value={year || data.academic_year} onChange={(e) => setYear(e.target.value)} aria-label="Academic year">
+          <Select className="select filter-ctl" value={year || data.academic_year} onChange={(e) => setYear(e.target.value)} aria-label="Academic year">
             {data.years.map((y) => (
               <option key={y} value={y}>{y}{y === data.current_year ? " (this year)" : ""}</option>
             ))}
             <option value="all">All years</option>
-          </select>
+          </Select>
           <div className="seg" role="group" aria-label="Show">
             {STATUSES.map((s) => (
               <button key={s.key} type="button" className={status === s.key ? "on" : ""} onClick={() => setStatus(s.key)}>

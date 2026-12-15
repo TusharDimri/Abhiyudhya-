@@ -12,6 +12,7 @@ import { toDMY } from "../lib/dates";
 import { useLocationFix, locationPayload, locationErrorMessage } from "../lib/location";
 import { staticOptionsFor, enumList, splitList, joinList, optionText } from "../lib/fieldOptions";
 import { useReviewGate, ReviewNotice, reviewLabel, needsReview } from "./ReviewGate";
+import Select from "./Select";
 
 // display label for an async-loaded option row
 const displayFor = (row) =>
@@ -502,14 +503,14 @@ export default function ResourceForm({
           ? [{ value: val, label: `${knownLabel(f)} (current)` }]
           : [];
       return (
-        <select className="select" value={val ?? ""} disabled={fieldDisabled(f)} onChange={(e) => set(f.name, e.target.value)}>
+        <Select className="select" value={val ?? ""} disabled={fieldDisabled(f)} onChange={(e) => set(f.name, e.target.value)}>
           <option value="">
             {fieldDisabled(f)
               ? `Select ${(f.dependsLabel || depsOf(f)[0]?.field || "").replace(/_id$/, "").replace(/_/g, " ")} first`
               : loadingOptions(f) ? "Loading…" : "— Select —"}
           </option>
           {[...keep, ...opts].map((o) => <option key={o.value} value={o.value}>{optionText(o.label)}</option>)}
-        </select>
+        </Select>
       );
     }
 

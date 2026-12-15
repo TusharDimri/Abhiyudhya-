@@ -557,6 +557,19 @@ def _apply_profile(cfg, obj, payload, user):
     db.session.flush()
 
 
+def _check_choices(cfg, data, obj=None):
+    """An answer from a fixed list (cfg.choice_fields) is one of today's
+    choices - unless it is the one the record (`obj`, when editing) already
+    holds: a choice since retired stays on the records that had it."""
+    from app.api import enums
+    for k, (key, message) in cfg.choice_fields.items():
+        v = data.get(k)
+        if v in (None, "") or (obj is not None and str(v) == str(getattr(obj, k, None))):
+            continue
+        if v not in enums.values(key):
+            abort(400, description=message)
+
+
 def _create_login(cfg, obj, user, payload=None):
     from app.api.users import LoginError, create_login_for
     try:
@@ -607,6 +620,7 @@ def create_resource(resource):
     data = {k: payload.get(k) for k in cfg.writable if k in payload}
     for k, v in list(data.items()):
         data[k] = _coerce(cfg.model, k, v)
+    _check_choices(cfg, data)
 
     # tenant stamp - never trust a client-supplied org id (spec 7.8)
     if hasattr(cfg.model, "organisation_id"):
@@ -695,6 +709,7 @@ def update_resource(resource, uid):
         if k in payload and str(_coerce(cfg.model, k, payload[k])) != str(getattr(obj, k)) and in_use(obj):
             abort(400, description=msg)
     old = {k: getattr(obj, k, None) for k in cfg.writable}
+    _check_choices(cfg, {k: _coerce(cfg.model, k, payload[k]) for k in cfg.choice_fields if k in payload}, obj)
     for k in cfg.writable:
         if k in payload:
             setattr(obj, k, _coerce(cfg.model, k, payload[k]))

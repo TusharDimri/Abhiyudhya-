@@ -10,6 +10,7 @@ import DateInput from "./DateInput";
 import { useReviewGate, ReviewNotice, reviewLabel } from "./ReviewGate";
 import SectionManager from "./SectionManager";
 import PreviousStudents from "./PreviousStudents";
+import Select from "./Select";
 
 /* Adding students, as easy as it can be: pick the class and section once,
    then one row per student - as many as you like, saved together. Blank rows
@@ -140,24 +141,24 @@ export default function AddStudents() {
         {labs.length > 1 && (
           <label className="field compact">
             <span>Lab</span>
-            <select className="select" value={lab?.value || ""} onChange={(e) => setLabId(e.target.value)}>
+            <Select className="select" value={lab?.value || ""} onChange={(e) => setLabId(e.target.value)}>
               {labs.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-            </select>
+            </Select>
           </label>
         )}
         <label className="field compact">
           <span>Class <b className="req">*</b></span>
-          <select className="select" value={classGrade} onChange={(e) => { setCls(e.target.value); setSec(""); }}>
+          <Select className="select" value={classGrade} onChange={(e) => { setCls(e.target.value); setSec(""); }}>
             {classes.map((c) => <option key={c} value={c}>Class {c}</option>)}
-          </select>
+          </Select>
         </label>
         <div className="field compact">
           <span>Section <b className="req">*</b></span>
-          <select className="select" value={section} onChange={(e) => pickSection(e.target.value)}>
+          <Select className="select" value={section} onChange={(e) => pickSection(e.target.value)}>
             {sections.map((s) => <option key={s} value={s}>Section {s}</option>)}
             <option value="__add">+ Add a section…</option>
             {section && sections.length > 1 && <option value="__remove">－ Remove Section {section}…</option>}
-          </select>
+          </Select>
           {newSection !== null ? (
             <div className="section-add">
               <input className="input" autoFocus maxLength={3} placeholder="e.g. C" value={newSection}
@@ -206,19 +207,19 @@ export default function AddStudents() {
                 <td><input className="input" value={r.first_name} onChange={(e) => put(i, "first_name", e.target.value)} onPaste={(e) => pasteNames(i, e)} /></td>
                 <td><input className="input" value={r.last_name} onChange={(e) => put(i, "last_name", e.target.value)} /></td>
                 <td>
-                  <select className="select" value={r.gender} onChange={(e) => put(i, "gender", e.target.value)}>
+                  <Select className="select" value={r.gender} onChange={(e) => put(i, "gender", e.target.value)}>
                     <option value="">—</option>
                     {(boot?.enums?.genders || []).map((g) => <option key={g.value} value={g.value}>{optionText(g.label)}</option>)}
-                  </select>
+                  </Select>
                 </td>
                 <td><DateInput value={r.dob} max={todayISO()} onChange={(v) => put(i, "dob", v)} /></td>
                 <td><input className="input" value={r.father_name} onChange={(e) => put(i, "father_name", e.target.value)} /></td>
                 <td><input className="input" inputMode="numeric" placeholder="10 digits" value={r.mobile_primary} onChange={(e) => put(i, "mobile_primary", e.target.value)} /></td>
                 <td>
-                  <select className="select" value={r.social_category_id} onChange={(e) => put(i, "social_category_id", e.target.value)}>
+                  <Select className="select" value={r.social_category_id} onChange={(e) => put(i, "social_category_id", e.target.value)}>
                     <option value="">—</option>
                     {(boot?.options?.social_categories || []).map((c) => <option key={c.value} value={c.value}>{optionText(c.label)}</option>)}
-                  </select>
+                  </Select>
                 </td>
                 <td><input className="input" inputMode="numeric" placeholder="12 digits" maxLength={14} value={r.aadhaar_number} onChange={(e) => put(i, "aadhaar_number", e.target.value)} /></td>
                 <td className="center"><input type="checkbox" checked={r.cwsn} onChange={(e) => put(i, "cwsn", e.target.checked)} /></td>

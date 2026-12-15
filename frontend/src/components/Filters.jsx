@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import api from "../lib/api";
 import DateInput from "./DateInput";
 import { staticOptionsFor, optionText } from "../lib/fieldOptions";
+import Select from "./Select";
 
 // status-ish columns that have no matching form field get sensible options here
 const FALLBACK = {
@@ -193,12 +194,12 @@ export default function Filters({ filters: wanted, fields, boot, values, onChang
           const val = values[col] ?? "";
           if (ctl.type === "select") {
             return (
-              <select key={col} className={`select filter-ctl ${val ? "on" : ""}`} value={val} onChange={(e) => onChange(col, e.target.value)}>
+              <Select key={col} className={`select filter-ctl ${val ? "on" : ""}`} value={val} onChange={(e) => onChange(col, e.target.value)}>
                 <option value="">{narrow ? filterLabel(ctl.label) : `${filterLabel(ctl.label)}: All`}</option>
                 {ctl.options.map((o) => <option key={o.value} value={o.value}>{optionText(o.label)}</option>)}
                 {/* a value set from elsewhere (e.g. a target tile) that the list doesn't offer */}
                 {val && !ctl.options.some((o) => String(o.value) === String(val)) && <option value={val}>{val}</option>}
-              </select>
+              </Select>
             );
           }
           if (ctl.type === "date") {

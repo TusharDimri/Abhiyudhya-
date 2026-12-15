@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Icon from "../components/Icon";
-import { Camera, Lock, PencilLine, Plus } from "lucide-react";
+import { Camera, KeyRound, Lock, PencilLine, Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
 import { useToast } from "../lib/toast";
@@ -11,11 +11,17 @@ import { useAuth } from "../lib/auth";
 import {
   GENERAL, ADDRESS, BANK, TABLES, PR_GENERAL, PR_SERVICE, PR_POSTING, PR_PRABHARI, PR_TABLES, Control,
 } from "../components/ProfileFields";
+import ChangePassword from "../components/ChangePassword";
 
-/* The trainer's own service record, section by section. Each section is
-   read first and edited on its own ("Edit" -> change -> "Save"). Identity
-   details that are already on record are locked (the server enforces it);
-   Aadhaar, account number and PAN only ever come back masked. */
+/* Everyone's own page (the name / initials at the top right opens it), with
+   Reset password at the top. A trainer's and a principal's hold their service
+   record, section by section: each section is read first and edited on its
+   own ("Edit" -> change -> "Save"). Identity details that are already on
+   record are locked (the server enforces it); Aadhaar, account number and PAN
+   only ever come back masked. Everyone else's shows their login's details. */
+
+// the roles whose page holds a service record (api/profile.py)
+const RECORD_ROLES = ["VT", "PR"];
 
 // a label/value section, edited in place
 function InfoSection({ title, fields, data, section, boot, save, saving, note }) {
@@ -159,27 +165,35 @@ function PictureSlot({ label, field, src, save, saving }) {
 }
 
 // ------------------------------------------------------------ page parts
-function Hero({ d, subtitle, chips, save }) {
+// `save`: the photo can be changed (a trainer's / principal's); `onPassword`: Reset password
+function Hero({ d, subtitle, chips, save, onPassword }) {
   const { push } = useToast();
   const initials = (d.full_name || "?").split(" ").map((s) => s[0]).slice(0, 2).join("").toUpperCase();
   return (
     <section className="card profile-hero">
       <div className="profile-photo">
         {d.photo_src ? <img src={d.photo_src} alt="" /> : <span>{initials}</span>}
-        <label className="profile-photo-edit" title="Change photo">
-          <Camera size={16} /><input type="file" accept="image/*" hidden onChange={async (e) => {
-            const f = e.target.files[0]; if (!f) return;
-            try { save({ photo_url: await uploadFile(f) }); } catch (err) { push(err.message || "Upload failed", "error"); }
-          }} />
-        </label>
+        {save && (
+          <label className="profile-photo-edit" title="Change photo">
+            <Camera size={16} /><input type="file" accept="image/*" hidden onChange={async (e) => {
+              const f = e.target.files[0]; if (!f) return;
+              try { save({ photo_url: await uploadFile(f) }); } catch (err) { push(err.message || "Upload failed", "error"); }
+            }} />
+          </label>
+        )}
       </div>
-      <div>
+      <div className="profile-hero-text">
         <h1 style={{ margin: 0 }}>{d.full_name}</h1>
         <div className="muted">{subtitle}</div>
         <div className="profile-chips">
           {chips.filter((c) => c.text).map((c) => <span key={c.key} className="scope-chip">{c.icon} {c.text}</span>)}
         </div>
       </div>
+      {onPassword && (
+        <button type="button" className="btn btn-ghost profile-hero-action" onClick={onPassword}>
+          <KeyRound size={16} /> Reset password
+        </button>
+      )}
     </section>
   );
 }
@@ -204,7 +218,7 @@ function TrainerProfile({ d, common }) {
   const p = d.posting || {};
   return (
     <>
-      <Hero d={d} save={common.save} subtitle={`Vocational Trainer${d.vtp_name ? ` · ${d.vtp_name}` : ""}`}
+      <Hero d={d} save={common.save} onPassword={common.onPassword} subtitle={`Vocational Trainer${d.vtp_name ? ` · ${d.vtp_name}` : ""}`}
         chips={[{ icon: <Icon name="schools" size={14} />, key: "s", text: p.school_name }, { icon: <Icon name="labs" size={14} />, key: "l", text: p.lab_name }, { icon: <Icon name="job-roles" size={14} />, key: "j", text: p.job_role }]} />
       <InfoSection title="General Information" section="general" fields={GENERAL} {...common} />
       <InfoSection title="Address Details" section="address" fields={ADDRESS} {...common} />
@@ -238,7 +252,7 @@ function PrincipalProfile({ d, common }) {
   const list = (xs) => (xs?.length ? xs.join(", ") : null);
   return (
     <>
-      <Hero d={d} save={common.save} subtitle={[d.designation || "Principal", d.employee_id && `Employee ID ${d.employee_id}`].filter(Boolean).join(" · ")}
+      <Hero d={d} save={common.save} onPassword={common.onPassword} subtitle={[d.designation || "Principal", d.employee_id && `Employee ID ${d.employee_id}`].filter(Boolean).join(" · ")}
         chips={[{ icon: <Icon name="schools" size={14} />, key: "s", text: p.school_name }, { icon: <Icon name="districts" size={14} />, key: "d", text: withBlock(p) }]} />
       <InfoSection title="General Information" section="general" fields={PR_GENERAL} {...common} />
       <InfoSection title="Service Details" section="service" fields={PR_SERVICE} {...common} />
@@ -269,12 +283,40 @@ function PrincipalProfile({ d, common }) {
   );
 }
 
+// an admin's or a district / department login's page: who they are and where
+// they work, as their login holds it
+function AccountProfile({ user, roleLabel, organisation, boot, onPassword }) {
+  const nameOf = (key, id) => (boot?.options?.[key] || []).find((o) => String(o.value) === String(id))?.label;
+  const districts = (user.district_ids || []).map((id) => nameOf("districts", id)).filter(Boolean).join(", ");
+  const org = boot?.is_platform_admin ? "All organisations" : (boot?.organisation || organisation)?.name;
+  const fields = [
+    { name: "a_name", label: "Name", show: () => user.full_name },
+    { name: "a_email", label: "Email (sign-in)", show: () => user.email },
+    { name: "a_phone", label: "Mobile no.", show: () => user.phone },
+    { name: "a_role", label: "Role", show: () => roleLabel },
+    { name: "a_org", label: "Organisation", show: () => org },
+    ...(districts ? [{ name: "a_districts", label: (user.district_ids || []).length > 1 ? "Districts" : "District", show: () => districts }] : []),
+  ];
+  return (
+    <>
+      <Hero d={user} subtitle={roleLabel} onPassword={onPassword}
+        chips={[{ icon: <Icon name="organisations" size={14} />, key: "o", text: org },
+          { icon: <Icon name="districts" size={14} />, key: "d", text: districts }]} />
+      <InfoSection title="Account Details" fields={fields} data={{}}
+        note={user.role === "SA" ? null : "Your login, as it was set up for you. Ask your admin if anything here needs changing."} />
+    </>
+  );
+}
+
 export default function Profile() {
   const qc = useQueryClient();
   const { push } = useToast();
-  const { user } = useAuth();
+  const { user, roleLabel, organisation } = useAuth();
   const { data: boot } = useBootstrap();
-  const q = useQuery({ queryKey: ["profile"], queryFn: async () => (await api.get("/profile")).data });
+  const [changingPassword, setChangingPassword] = useState(false);
+  const onPassword = () => setChangingPassword(true);
+  const hasRecord = RECORD_ROLES.includes(user?.role);
+  const q = useQuery({ queryKey: ["profile"], queryFn: async () => (await api.get("/profile")).data, enabled: hasRecord });
   const m = useMutation({
     mutationFn: async ({ body }) => (await api.patch("/profile", body)).data,
     onSuccess: (data, { done }) => {
@@ -286,15 +328,28 @@ export default function Profile() {
   });
   const save = (body, done) => m.mutate({ body, done });
 
+  const passwordWindow = changingPassword && (
+    <ChangePassword email={user?.email} onClose={() => setChangingPassword(false)} />
+  );
+
+  if (!hasRecord) {
+    return (
+      <div className="stack profile" style={{ gap: "1rem" }}>
+        {user && <AccountProfile user={user} roleLabel={roleLabel} organisation={organisation} boot={boot} onPassword={onPassword} />}
+        {passwordWindow}
+      </div>
+    );
+  }
   if (q.isLoading) return <div className="skeleton" style={{ height: 240, borderRadius: 12 }} />;
   if (q.isError) return <div className="card" style={{ padding: "1.2rem" }}>{apiError(q.error)}</div>;
-  const common = { data: q.data, boot, save, saving: m.isPending };
+  const common = { data: q.data, boot, save, saving: m.isPending, onPassword };
 
   return (
     <div className="stack profile" style={{ gap: "1rem" }}>
       {user?.role === "PR"
         ? <PrincipalProfile d={q.data} common={common} />
         : <TrainerProfile d={q.data} common={common} />}
+      {passwordWindow}
     </div>
   );
 }

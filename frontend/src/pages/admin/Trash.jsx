@@ -6,6 +6,7 @@ import { useBootstrap } from "../../hooks/useBootstrap";
 import { useToast } from "../../lib/toast";
 import { MODULES } from "../../lib/modules";
 import { isISODate, toDMY } from "../../lib/dates";
+import Select from "../../components/Select";
 
 export default function Trash() {
   const { data: boot } = useBootstrap();
@@ -48,9 +49,9 @@ export default function Trash() {
 
       <div className="toolbar">
         <label className="filterbar-label">Section</label>
-        <select className="select filter-ctl" value={active} onChange={(e) => setResource(e.target.value)}>
+        <Select className="select filter-ctl" value={active} onChange={(e) => setResource(e.target.value)}>
           {writable.map((k) => <option key={k} value={k}>{MODULES[k]?.label || k}</option>)}
-        </select>
+        </Select>
       </div>
 
       <div className="card">

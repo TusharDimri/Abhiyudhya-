@@ -295,8 +295,18 @@ def test_a_new_school_has_its_board_email_and_phone(client, world):
     r = client.post("/api/schools", headers=h, json={**base, **SCHOOL_CONTACT})
     assert r.status_code == 201, r.get_json()
     assert (r.get_json()["board"], r.get_json()["phone"]) == ("CBSE", "02023456789")
-    boards = [o["value"] for o in client.get("/api/meta/bootstrap", headers=h).get_json()["enums"]["school_boards"]]
-    assert boards == ["CBSE", "RamNagar", "PM Shri", "UK Board", "Samagra Shiksha"]
+    boards = client.get("/api/meta/bootstrap", headers=h).get_json()["enums"]["school_boards"]
+    assert boards == [{"value": "CBSE", "label": "CBSE"}, {"value": "RamNagar", "label": "Ramnagar Board"}]
+    # a board no longer offered can't be picked for a school ...
+    assert client.post("/api/schools", headers=h, json={**base, **SCHOOL_CONTACT, "udise_code": "27999999997",
+                                                        "board": "PM Shri"}).status_code == 400
+    # ... but a school that already has one keeps it through other edits
+    sid = r.get_json()["id"]
+    db.session.get(School, sid).board = "UK Board"
+    db.session.commit()
+    r = client.patch(f"/api/schools/{sid}", headers=h, json={"block": "Haveli"})
+    assert r.status_code == 200 and r.get_json()["board"] == "UK Board", r.get_json()
+    assert client.patch(f"/api/schools/{sid}", headers=h, json={"board": "Samagra Shiksha"}).status_code == 400
 
 
 def test_admin_adds_a_principal_with_just_the_basics_and_a_prabhari(client, world):
@@ -446,25 +456,86 @@ def test_admin_form_needs_the_required_fields(client, world):
 
 
 
-def test_district_manager_reads_master_data_and_has_no_user_admin(client, world):
+DM_ADDS = ("schools", "labs", "principals", "trainers")
+
+
+def test_district_manager_adds_schools_people_and_labs_in_their_district_only(client, world):
+    """A district manager adds schools, principals, labs and trainers - in
+    their own district only: the pickers hold only theirs, and anything
+    pointed elsewhere is refused. Once saved, they change none of it."""
+    org, home = world["org"], world["school"]
+    own = db.session.get(District, home.district_id)
+    other = District(organisation_id=org.id, state_id=own.state_id, name="Elsewhere")
+    db.session.add(other)
+    db.session.flush()
+    away = School(organisation_id=org.id, district_id=other.id, name="Away", udise_code="U2")
+    db.session.add(away)
+    db.session.flush()
+    away_lab = Lab(organisation_id=org.id, name="Away Lab", school_id=away.id, sector_id=world["lab"].sector_id,
+                   job_role_9_10_id=world["jr_low"].id, job_role_11_12_id=world["jr_high"].id)
+    dm = User(organisation_id=org.id, full_name="DM", email="dm@x.com", role="DM")
+    dm.set_password("Password@123")
+    dm.districts.append(own)
+    db.session.add_all([away_lab, dm])
+    db.session.commit()
+    h = _as(client, "dm@x.com")
+    boot = client.get("/api/meta/bootstrap", headers=h).get_json()
+    res = boot["resources"]
+    for added in DM_ADDS:
+        assert res[added]["can_write"] is True and res[added]["can_edit"] is False, added
+    assert not any(v["can_write"] for k, v in res.items() if k not in DM_ADDS)
+    assert [o["value"] for o in boot["options"]["districts"]] == [str(own.id)]
+    assert [o["value"] for o in boot["options"]["schools"]] == [str(home.id)]
+    assert client.get(f"/api/labs?school_id={away.id}", headers=h).get_json()["data"] == []
+
+    # a school: in their district, not another
+    school = {"name": "DM School", "udise_code": "05999999991", "address": "Main Road",
+              "location_lat": 29.6, "location_lng": 79.6, **SCHOOL_CONTACT}
+    assert client.post("/api/schools", headers=h, json={**school, "district_id": str(other.id)}).status_code == 403
+    r = client.post("/api/schools", headers=h, json={**school, "district_id": str(own.id)})
+    assert r.status_code == 201, r.get_json()
+    # a lab: at a school of theirs
+    lab = {"name": "DM Lab", "sector_id": str(world["lab"].sector_id), "job_role_9_10_id": str(world["jr_low"].id),
+           "academic_year_of_setup": "2025-26"}
+    assert client.post("/api/labs", headers=h, json={**lab, "school_id": str(away.id)}).status_code == 403
+    r = client.post("/api/labs", headers=h, json={**lab, "school_id": str(home.id)})
+    assert r.status_code == 201, r.get_json()
+    # a principal: of a school of theirs
+    pr = {"full_name": "DM Principal", "mobile": "9876543219", "gender": "Male", "email": "dm.pr@x.com"}
+    assert client.post("/api/principals", headers=h, json={**pr, "linked_school_id": str(away.id)}).status_code == 403
+    r = client.post("/api/principals", headers=h, json={**pr, "linked_school_id": str(home.id)})
+    assert r.status_code == 201 and r.get_json()["login"]["username"] == "dm.pr@x.com", r.get_json()
+    # a trainer: at a school of theirs, in a lab at that school
+    vt = dict(job_role_ids=str(world["jr_high"].id))
+    assert client.post("/api/trainers", headers=h, json=_trainer_body(
+        world, **vt, email="away.vt@x.com", school_id=str(away.id), lab_id=str(away_lab.id))).status_code == 403
+    r = client.post("/api/trainers", headers=h, json=_trainer_body(world, **vt, email="mixed.vt@x.com",
+                                                                     lab_id=str(away_lab.id)))
+    assert r.status_code == 400 and "lab at this trainer's school" in r.get_json()["message"]
+    r = client.post("/api/trainers", headers=h, json=_trainer_body(world, **vt, email="dm.vt@x.com"))
+    assert r.status_code == 201 and r.get_json()["login"]["username"] == "dm.vt@x.com", r.get_json()
+    # ... and changes nothing once saved
+    assert client.patch(f"/api/schools/{home.id}", headers=h, json={"phone": "020-1"}).status_code == 403
+    assert client.patch(f"/api/trainers/{r.get_json()['id']}", headers=h, json={"phone": "9876500009"}).status_code == 403
+
+
+def test_district_manager_reads_the_rest_and_has_no_user_admin(client, world):
     dm = User(organisation_id=world["org"].id, full_name="DM", email="dm@x.com", role="DM")
     dm.set_password("Password@123")
     db.session.add(dm)
     db.session.commit()
     h = _as(client, "dm@x.com")
     res = client.get("/api/meta/bootstrap", headers=h).get_json()["resources"]
-    for master in ("schools", "labs", "principals", "trainers", "districts", "job-roles", "sectors"):
+    for master in ("districts", "job-roles", "sectors"):
         if master in res:
             assert res[master]["can_write"] is False and res[master]["can_edit"] is False, master
-    assert client.post("/api/labs", headers=h, json={"name": "DM Lab", "school_id": str(world["school"].id)}).status_code == 403
-    assert client.patch(f"/api/schools/{world['school'].id}", headers=h, json={"phone": "020-1"}).status_code == 403
     # no Users & Access (nor the audit log)
     assert client.get("/api/users", headers=h).status_code == 403
     assert client.post("/api/users", headers=h, json={"role": "VT", "full_name": "V", "email": "v@x.com",
                                                       "password": "Password1"}).status_code == 403
     assert client.get("/api/admin/audit-logs", headers=h).status_code == 403
-    # ... and adds nothing at all, nor promotes students
-    assert all(v["can_write"] is False for v in res.values())
+    # ... adds nothing but schools, labs and their people, nor promotes students
+    assert all(v["can_write"] is False for k, v in res.items() if k not in DM_ADDS)
     assert client.post("/api/issues", headers=h, json={"details": "x"}).status_code == 403
     assert client.get("/api/promotion/options", headers=h).status_code == 403
     # ... nor verifies students (the org admin does)
@@ -2434,22 +2505,26 @@ def test_the_organisation_logo_reaches_the_browser_as_a_link(client, world):
 
 def test_a_school_loads_without_a_type_but_needs_its_map_point(client, world):
     """School type is optional for now (the seed data has none); the map point
-    stays required. A Samagra Shiksha school is accepted."""
+    stays required. A Ramnagar Board school is accepted (a Samagra Shiksha
+    one no longer is: only CBSE and Ramnagar Board are offered now)."""
     oa = User(organisation_id=world["org"].id, full_name="OA", email="oa@x.com", role="OA")
     oa.set_password("Password@123")
     db.session.add(oa)
     db.session.commit()
+    place = {"district_id": str(world["school"].district_id), "location_lat": 29.5543, "location_lng": 79.7978}
+    assert client.post("/api/schools", headers=_as(client, "oa@x.com"), json={
+        **SCHOOL_CONTACT, **place, "name": "G.I.C. Old", "udise_code": "05090517901",
+        "board": "Samagra Shiksha", "address": "G.I.C. Old, Almora"}).status_code == 400
     r = client.post("/api/schools", headers=_as(client, "oa@x.com"), json={
-        **SCHOOL_CONTACT, "name": "G.I.C. Test", "udise_code": "05090517902",
-        "district_id": str(world["school"].district_id), "board": "Samagra Shiksha", "address": "G.I.C. Test, Almora",
-        "location_lat": 29.5543, "location_lng": 79.7978})
+        **SCHOOL_CONTACT, **place, "name": "G.I.C. Test", "udise_code": "05090517902",
+        "board": "RamNagar", "address": "G.I.C. Test, Almora"})
     assert r.status_code == 201, r.get_json()
     made = r.get_json()
-    assert made["school_type"] is None and made["board"] == "Samagra Shiksha"
+    assert made["school_type"] is None and made["board"] == "RamNagar"
     # ... but not without its map point
     no_point = client.post("/api/schools", headers=_as(client, "oa@x.com"), json={
         **SCHOOL_CONTACT, "name": "G.I.C. Test 2", "udise_code": "05090517904",
-        "district_id": str(world["school"].district_id), "board": "Samagra Shiksha", "address": "G.I.C. Test 2, Almora"})
+        "district_id": str(world["school"].district_id), "board": "RamNagar", "address": "G.I.C. Test 2, Almora"})
     assert no_point.status_code == 400 and "Location" in no_point.get_json()["message"]
     # an unknown board is still refused
     bad = client.post("/api/schools", headers=_as(client, "oa@x.com"), json={
@@ -2971,3 +3046,53 @@ def test_every_list_shows_everything_and_searches_by_its_places_and_people(clien
     boot = client.get("/api/meta/bootstrap", headers=oa).get_json()["resources"]
     assert boot["field-visits"]["search_by"] == ["organisation", "address", "purpose", "school", "district", "VT"]
     assert boot["attendance"]["search_by"][-3:] == ["school", "district", "VT"]
+
+
+# --------------------------------------------- one's own password (My Profile)
+def test_anyone_signed_in_sets_their_own_password_without_the_old_one(client, world):
+    """My Profile -> Reset password asks for the new password twice, not the
+    old one: being signed in is the proof. The server still wants a strong one."""
+    h = _as(client, "vt@x.com")
+    vt = db.session.query(User).filter_by(email="vt@x.com").one()
+    vt.must_change_password = True
+    db.session.commit()
+    assert client.post("/api/auth/change-password", headers=h, json={"new_password": "short"}).status_code == 400
+    r = client.post("/api/auth/change-password", headers=h, json={"new_password": "Fresh1234"})
+    assert r.status_code == 200, r.get_json()
+    assert db.session.get(User, vt.id).must_change_password is False
+    assert client.post("/api/auth/login", json={"email": "vt@x.com", "password": "Password@123"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "vt@x.com", "password": "Fresh1234"}).status_code == 200
+    # ... and nobody signed out can
+    from flask import g
+    g.pop("current_user", None)
+    assert client.post("/api/auth/change-password", json={"new_password": "Other1234"}).status_code == 401
+
+
+# ------------------------------------------- a trainer's nature of appointment
+def test_a_trainer_is_outsourced_and_old_contractual_rows_stay(client, world):
+    """A trainer's appointment is Outsource, no longer Contractual; a row that
+    already says Contractual keeps it. A principal's list is as it was."""
+    h = _as(client, "vt@x.com")
+    enums = client.get("/api/meta/bootstrap", headers=h).get_json()["enums"]
+    assert [o["value"] for o in enums["trainer_appointment_nature"]] == ["Outsource", "Adhoc", "Regular", "Guest"]
+    assert "Contractual" in [o["value"] for o in enums["appointment_nature"]]
+    row = {"school_name": "GIC Old", "date_of_joining": "2019-07-01", "date_of_relieving": "2021-03-31"}
+    for nature, code in (("Outsource", 200), ("Contractual", 200), ("Permanent", 400)):
+        r = client.patch("/api/profile", headers=h, json={"postings": [{**row, "appointment_nature": nature}]})
+        assert r.status_code == code, (nature, r.get_json())
+    # the trainer's own record: added as Outsource, not Contractual; one that
+    # already says Contractual keeps it through other edits
+    oa = User(organisation_id=world["org"].id, full_name="OA", email="oa@x.com", role="OA")
+    oa.set_password("Password@123")
+    db.session.add(oa)
+    db.session.commit()
+    h = _as(client, "oa@x.com")
+    body = _trainer_body(world, job_role_ids=str(world["jr_high"].id))
+    assert client.post("/api/trainers", headers=h, json={**body, "appointment_nature": "Contractual"}).status_code == 400
+    r = client.post("/api/trainers", headers=h, json={**body, "appointment_nature": "Outsource"})
+    assert r.status_code == 201, r.get_json()
+    tid = r.get_json()["id"]
+    db.session.get(Trainer, tid).appointment_nature = "Contractual"
+    db.session.commit()
+    r = client.patch(f"/api/trainers/{tid}", headers=h, json={"appointment_nature": "Contractual", "phone": "9876500002"})
+    assert r.status_code == 200 and r.get_json()["appointment_nature"] == "Contractual", r.get_json()

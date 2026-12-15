@@ -13,9 +13,10 @@ const TIMED_FORMS = {
 };
 export const needsReview = (role, form) => !!TIMED_FORMS[role]?.includes(form);
 
-// `timed`: false - no wait; Submit is ready as soon as Proceed is pressed
+// `timed`: false - no wait; Submit is ready as soon as Proceed is pressed.
+// A number: that many seconds (a new password: time to note it down).
 export function useReviewGate(timed = true) {
-  const seconds = timed ? REVIEW_SECONDS : 0;
+  const seconds = typeof timed === "number" ? timed : timed ? REVIEW_SECONDS : 0;
   const [until, setUntil] = useState(null);   // null: still filling in
   const [now, setNow] = useState(() => Date.now());
   const left = until ? Math.max(0, Math.ceil((until - now) / 1000)) : seconds;

@@ -10,6 +10,7 @@ import { useMutation } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
 import { useToast } from "../lib/toast";
 import { toDMY } from "../lib/dates";
+import Select from "./Select";
 
 // what each list shows of the item being resolved
 const KNOWN = {
@@ -92,9 +93,9 @@ export default function ResolveDialog({ resource, row, onClose, onDone }) {
           </div>
           <div className="field">
             <label>Status <span className="req">*</span></label>
-            <select className="select" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <Select className="select" value={status} onChange={(e) => setStatus(e.target.value)}>
               {choices.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
             {status === "resolved" && (
               <span className="hint">
                 {maintenance ? "The trainer who logged it will be told." : "Whoever raised it will be told."}

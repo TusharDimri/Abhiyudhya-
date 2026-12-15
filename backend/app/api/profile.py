@@ -72,8 +72,9 @@ FIELD_LABELS = {
 CHOICES = {"gender": "genders", "marital_status": "marital_status", "blood_group": "blood_groups",
            "designation": "principal_designations", "highest_qualification": "qualification_levels",
            "appointment_nature": "appointment_nature"}
+# (only a trainer's NSQF history rows carry appointment_nature)
 ROW_CHOICES = {"qualification": "qualification_levels", "course_type": "course_types", "job_type": "job_types",
-               "job_nature": "job_nature", "appointment_nature": "appointment_nature", "school_type": "school_types"}
+               "job_nature": "job_nature", "appointment_nature": "trainer_appointment_nature", "school_type": "school_types"}
 DATES = {"dob", "service_joining_date", "date_of_joining"}
 MONEY = {"gross_salary", "deduction_esi", "deduction_epf", "deduction_tds", "deduction_other"}
 
@@ -312,7 +313,7 @@ def _field(name, value):
     v = _text(value)
     if v is not None and name in CHOICES:
         from app.api import enums
-        if v not in enums.values(CHOICES[name]):
+        if v not in enums.accepted(CHOICES[name]):
             raise Invalid(f"Pick a valid {FIELD_LABELS.get(name, name.replace('_', ' ')).lower()}.")
     if v is not None:
         if name in ("pan_number", "ifsc_code"):
@@ -352,7 +353,7 @@ def _row(model, fields, item):
             out[f] = _text(v)
             if out[f] is not None and f in ROW_CHOICES:
                 from app.api import enums
-                if out[f] not in enums.values(ROW_CHOICES[f]):
+                if out[f] not in enums.accepted(ROW_CHOICES[f]):
                     raise Invalid(f"Pick a valid {f.replace('_', ' ')}.")
     # a stretch of time must run forwards
     for start, end in (("date_of_joining", "date_of_resignation"), ("date_of_joining", "date_of_relieving"),
