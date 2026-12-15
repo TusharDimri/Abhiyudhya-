@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
 import { useToast } from "../lib/toast";
 import { toDMY } from "../lib/dates";
+import Select from "./Select";
 
 /* End-of-year promotion for one class: every student is promoted unless the
    trainer switches them to "Hold back" (repeat the class next year). Class 12
@@ -86,20 +87,20 @@ export default function PromoteDialog({ onClose, onDone, inline }) {
               <div className="fgrid">
                 <div className="field">
                   <label>Academic year</label>
-                  <select className="select" value={year} onChange={(e) => setYear(e.target.value)}>
+                  <Select className="select" value={year} onChange={(e) => setYear(e.target.value)}>
                     {years.map((y) => {
                       const ended = groups.some((g) => g.academic_year === y && g.ended);
                       return <option key={y} value={y}>{y}{ended ? " (ended)" : " (in progress)"}</option>;
                     })}
-                  </select>
+                  </Select>
                 </div>
                 <div className="field">
                   <label>Class</label>
-                  <select className="select" value={cls} onChange={(e) => setCls(e.target.value)}>
+                  <Select className="select" value={cls} onChange={(e) => setCls(e.target.value)}>
                     {classes.map((g) => (
                       <option key={g.class_grade} value={g.class_grade}>Class {g.class_grade} · {g.students} student{g.students === 1 ? "" : "s"}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               </div>
 

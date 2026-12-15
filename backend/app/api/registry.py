@@ -109,6 +109,10 @@ class ResourceConfig:
     # fields a new record must have ({field: label}; the form stars the same
     # ones). An edit may not blank them either. "location" = the map point.
     required: Dict[str, str] = field(default_factory=dict)
+    # answers from a fixed list with choices since retired (enums.RETIRED):
+    # {field: (enum key, message)}. Set or changed, the answer must be one of
+    # today's choices; a record that already holds a retired one keeps it.
+    choice_fields: Dict[str, Tuple[str, str]] = field(default_factory=dict)
     # roles that may edit / delete / restore existing records; None = write_roles.
     # (A role in write_roles but not here can add records and nothing more.)
     edit_roles: Optional[List[str]] = None
@@ -121,8 +125,8 @@ class ResourceConfig:
             return False
         if role == "SA" and self.name != "organisations":
             return False
-        if role == DM:      # adds nothing: a district manager reads, resolves and verifies
-            return False
+        if role == DM:      # otherwise a district manager reads, resolves and verifies
+            return self.name in DISTRICT_MANAGER_CREATES
         if role == DEPT:    # a department login reads, and raises its own issues
             return self.name == "dept-issues"
         return role in self.write_roles
@@ -162,9 +166,15 @@ REGISTRY = {}
 # Users & Access). The super admin can still correct anything.
 LOCKED_AFTER_SAVE = {"VT", "PR", "OA"}
 PEOPLE_DATA = {"students", "trainers", "principals"}
-# the Master Data tabs (set-up lists) - read-only for a district manager
+# the Master Data tabs (set-up lists) - read-only for a district manager,
+# apart from what they may add below
 MASTER_DATA = {"states", "districts", "schools", "principals", "labs", "trainers", "academic-years",
                "sectors", "job-roles", "social-categories", "modules", "units", "sessions"}
+# what a district manager may add - inside their own district(s) only: a new
+# record outside their scope is refused (resource.create_resource), and the
+# dropdowns they pick a district / school / lab from hold only theirs
+# (apply_scope). Once saved, they can't change it (locked_for).
+DISTRICT_MANAGER_CREATES = {"schools", "principals", "labs", "trainers"}
 # what an org admin may add: the Master Data tabs
 ORG_ADMIN_CREATES = {"states", "districts", "schools", "principals", "labs", "trainers", "academic-years",
                      "sectors", "job-roles", "social-categories",
@@ -705,9 +715,13 @@ def _validate_trainer(instance, user, is_create=False):
     ids = list(dict.fromkeys(re.findall(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
                                         str(instance.job_role_ids or "").lower())))
     instance.job_role_ids = ",".join(ids) or None
+    lab = db.session.get(M.Lab, instance.lab_id) if instance.lab_id else None
+    # a district manager's trainer: the lab is at the trainer's school, so it
+    # sits in their district too (the school is checked against their scope)
+    if user.role == DM and lab and str(lab.school_id) != str(instance.school_id):
+        return "Pick a lab at this trainer's school."
     if not instance.lab_id or not ids:
         return None
-    lab = db.session.get(M.Lab, instance.lab_id)
     taught = {str(x) for x in (lab.job_role_9_10_id, lab.job_role_11_12_id) if x} if lab else set()
     if any(i not in taught for i in ids):
         return "Choose from the job roles this lab teaches."
@@ -823,10 +837,12 @@ register(ResourceConfig(
 
 def _validate_school(instance, user, is_create=False):
     """A school's board is one of the list; its email and phone are real ones
-    (a landline with its STD code, or a mobile)."""
+    (a landline with its STD code, or a mobile). A board no longer offered
+    (enums.RETIRED) stays on a school that already had it, but is never set
+    (choice_fields, checked before this)."""
     import re
     from app.api import enums
-    if instance.board and instance.board not in enums.values("school_boards"):
+    if instance.board and instance.board not in enums.accepted("school_boards"):
         return "Pick the school's board from the list."
     if instance.email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", instance.email.strip()):
         return "Enter a valid email address for the school."
@@ -845,6 +861,7 @@ register(ResourceConfig(
               'board': 'Board of school', 'address': 'Full address', 'email': 'Email', 'phone': 'Phone',
               'location': 'Location'},
     validate=_validate_school,
+    choice_fields={"board": ("school_boards", "Pick the school's board from the list.")},
     # a school sits in a district - asked before the first save, so a missing
     # one gets a clear message rather than a database error
     prepare=lambda school, user: None if school.district_id else "Choose the school's district.",
@@ -973,6 +990,7 @@ register(ResourceConfig(
     computed=_school_name,
     validate=_validate_trainer,
     on_saved=_saved_trainer,
+    choice_fields={"appointment_nature": ("trainer_appointment_nature", "Pick a valid nature of appointment.")},
 ))
 
 # ---- masters ----

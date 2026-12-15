@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Icon from "./Icon";
 import { ChevronsLeft, ChevronsRight, Globe, LogOut, Menu } from "lucide-react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useBootstrap } from "../hooks/useBootstrap";
 import { MODULES, NAV_GROUPS, NAV_GROUP_ORDER, MASTER_GROUP, isSectionHidden, groupOf, labelOf } from "../lib/modules";
@@ -10,7 +10,8 @@ import ScopeBadges from "./ScopeBadges";
 import NotificationBell from "./NotificationBell";
 import { NOTIFY_ROLES } from "../lib/notifications";
 
-// Roles whose login carries a profile page of their own.
+// Roles whose profile page holds their own record (school, lab ...) - the
+// "You're viewing" strip would only repeat it. (Everyone has a profile page.)
 const PROFILE_ROLES = ["VT", "PR"];
 
 // the nav group the admin pages below join (Organisations sits in it too)
@@ -118,14 +119,12 @@ export default function Layout() {
               </div>
             ) : null
           )}
-          {PROFILE_ROLES.includes(user?.role) && (
-            <div>
-              <div className="nav-group-label">Profile</div>
-              <NavLink to="/app/profile" className={item} title="My Profile">
-                <span className="ico"><Icon name="profile" /></span> <span className="nav-label">My Profile</span>
-              </NavLink>
-            </div>
-          )}
+          <div>
+            <div className="nav-group-label">Profile</div>
+            <NavLink to="/app/profile" className={item} title="My Profile">
+              <span className="ico"><Icon name="profile" /></span> <span className="nav-label">My Profile</span>
+            </NavLink>
+          </div>
         </nav>
         <button type="button" className="collapse-btn" onClick={toggleCollapsed}
           title={collapsed ? "Expand the sidebar" : "Collapse the sidebar"} aria-expanded={!collapsed}>
@@ -158,11 +157,14 @@ export default function Layout() {
           <div className="user-chip">
             {user?.role === "VT" && <LocationButton />}
             {NOTIFY_ROLES.includes(user?.role) && <NotificationBell />}
-            <div className="user-meta">
-              <span className="user-name">{user?.full_name}</span>
-              <span className="role-pill">{roleLabel || user?.role}</span>
-            </div>
-            <div className="avatar" aria-hidden="true">{initials}</div>
+            {/* name and initials open their own profile page */}
+            <Link to="/app/profile" className="user-link" title="My Profile" aria-label="My Profile">
+              <span className="user-meta">
+                <span className="user-name">{user?.full_name}</span>
+                <span className="role-pill">{roleLabel || user?.role}</span>
+              </span>
+              <span className="avatar" aria-hidden="true">{initials}</span>
+            </Link>
             <span className="topbar-divider" aria-hidden="true" />
             <button className="btn btn-ghost btn-sm logout-btn" onClick={logout} title="Log out">
               <LogOut size={16} aria-hidden="true" /> <span className="logout-label">Logout</span>

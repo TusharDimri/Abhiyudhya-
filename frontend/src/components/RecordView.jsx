@@ -73,6 +73,10 @@ function valueOf(f, data, boot) {
   // (ids - a trainer's job roles - shown by name; names stay as they are)
   if (f.type === "multiselect")
     return (Array.isArray(v) ? v : String(v).split(",")).map((x) => nameFor({ name: "" }, String(x).trim(), {}, boot)).join(", ");
+  if (f.type === "select" && f.enumKey) {      // a fixed list's value, by its name
+    const o = (boot?.enums?.[f.enumKey] || []).find((x) => String(x.value) === String(v));
+    if (o) return optionText(o.label);
+  }
   if (f.type === "select") return f.optionsKey || f.name.endsWith("_id") ? nameFor(f, v, data, boot) : optionText(String(v));
   return <span className="view-text">{String(v)}</span>;
 }

@@ -18,6 +18,7 @@ import Badge from "./Badge";
 import ScopePicker, { ScopeEmpty } from "./ScopePicker";
 import LoginCreated from "./LoginCreated";
 import { useReviewGate, ReviewNotice, reviewLabel } from "./ReviewGate";
+import Select from "./Select";
 
 // the two kinds of district login this page lists and adds
 const KINDS = {
@@ -159,10 +160,10 @@ export default function DistrictManagers({ kind = "district-managers" }) {
           <div className="filterbar">
             <div className="filterbar-row">
               <span className="filterbar-label">Filters</span>
-              <select className={`select filter-ctl ${district ? "on" : ""}`} value={district} onChange={(e) => setDistrict(e.target.value)}>
+              <Select className={`select filter-ctl ${district ? "on" : ""}`} value={district} onChange={(e) => setDistrict(e.target.value)}>
                 <option value="">District: All</option>
                 {districts.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-              </select>
+              </Select>
             </div>
           </div>
           <div className="card">

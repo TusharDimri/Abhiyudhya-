@@ -248,7 +248,7 @@ export const MODULES = {
       { key: "udise_code", label: "UDISE" },
       { key: "district_name", label: "District" },
       { key: "block", label: "Block" },
-      { key: "board", label: "Board" },
+      { key: "board", label: "Board", enumKey: "school_boards" },
       { key: "status", label: "Status", badge: true },
     ],
     formHint: "Labs are attached to a school from Master Data → Labs.",
@@ -351,7 +351,7 @@ export const MODULES = {
       // the organisation, by its initials - set by the server, never typed in
       { name: "vtp_name", label: "VTP (training provider)", group: "Posting", readOnlyFor: ["SA", "OA", "DM"],
         defaultValue: ({ boot }) => boot?.organisation?.initials },
-      { name: "appointment_nature", label: "Nature of appointment", type: "select", enumKey: "appointment_nature", group: "Posting" },
+      { name: "appointment_nature", label: "Nature of appointment", type: "select", enumKey: "trainer_appointment_nature", group: "Posting" },
       // ... and the rest of the trainer's profile
       ...trainerProfileFields(["full_name", "gender", "email", "phone", "vtp_name"]),
     ],

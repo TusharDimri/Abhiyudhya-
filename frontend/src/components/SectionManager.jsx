@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
 import { useToast } from "../lib/toast";
 import { todayISO } from "../lib/dates";
+import Select from "./Select";
 
 const LEAVING = ["Dropped Out", "Transferred Out"];
 
@@ -27,11 +28,11 @@ function StudentRow({ s, n, others, busy, onMove, onLeave }) {
         ) : !leaving ? (
           <div className="section-student-actions">
             {others.length > 0 && (
-              <select className="select select-sm" value="" disabled={busy} onChange={(e) => e.target.value && onMove(s, e.target.value)}
+              <Select className="select select-sm" value="" disabled={busy} onChange={(e) => e.target.value && onMove(s, e.target.value)}
                 aria-label={`Move ${s.full_name} to another section`}>
                 <option value="">Move to section…</option>
                 {others.map((o) => <option key={o} value={o}>Section {o}</option>)}
-              </select>
+              </Select>
             )}
             <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => setLeaving(true)}>
               Mark as left
@@ -39,9 +40,9 @@ function StudentRow({ s, n, others, busy, onMove, onLeave }) {
           </div>
         ) : (
           <div className="section-leave">
-            <select className="select select-sm" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Why">
+            <Select className="select select-sm" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Why">
               {LEAVING.map((o) => <option key={o} value={o}>{o}</option>)}
-            </select>
+            </Select>
             <input className="input input-sm" placeholder="Reason, e.g. Family moved" value={reason}
               onChange={(e) => setReason(e.target.value)} autoFocus />
             <button type="button" className="btn btn-danger btn-sm" disabled={busy || !reason.trim()}

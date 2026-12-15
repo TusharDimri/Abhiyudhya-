@@ -145,8 +145,11 @@ GENDERS = _opts("Male", "Female", "Other")
 MARITAL_STATUS = _opts("Single", "Married", "Divorced", "Widowed")
 BLOOD_GROUPS = _opts("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")
 SCHOOL_TYPES = _opts("Boys", "Girls", "Co-education")
-SCHOOL_BOARDS = _opts("CBSE", "RamNagar", "PM Shri", "UK Board", "Samagra Shiksha")
-APPOINTMENT_NATURE = _opts("Contractual", "Adhoc", "Regular", "Guest")
+# "RamNagar" is how Ramnagar Board was always stored - only its label changed
+SCHOOL_BOARDS = [{"value": "CBSE", "label": "CBSE"}, {"value": "RamNagar", "label": "Ramnagar Board"}]
+APPOINTMENT_NATURE = _opts("Contractual", "Adhoc", "Regular", "Guest")   # a principal's
+# a trainer's: their organisation outsources them (once "Contractual")
+TRAINER_APPOINTMENT_NATURE = _opts("Outsource", "Adhoc", "Regular", "Guest")
 QUALIFICATION_LEVELS = _opts("10th", "12th", "Diploma", "Graduation", "Masters/Post-Graduation", "Doctorate", "Other")
 COURSE_TYPES = _opts("Full Time", "Part Time", "Distance")
 JOB_TYPES = _opts("Full Time", "Part Time")
@@ -187,6 +190,7 @@ ENUMS = {
     "school_types": SCHOOL_TYPES,
     "school_boards": SCHOOL_BOARDS,
     "appointment_nature": APPOINTMENT_NATURE,
+    "trainer_appointment_nature": TRAINER_APPOINTMENT_NATURE,
     "qualification_levels": QUALIFICATION_LEVELS,
     "course_types": COURSE_TYPES,
     "job_types": JOB_TYPES,
@@ -201,9 +205,23 @@ ENUMS = {
 }
 
 
+# Choices no longer offered, but still held by records made before. Those
+# records keep them and can still be saved; nobody can pick one anew (the
+# dropdown leaves them out, and shows one only on a record that has it).
+RETIRED = {
+    "school_boards": {"PM Shri", "UK Board", "Samagra Shiksha"},
+    "trainer_appointment_nature": {"Contractual"},
+}
+
+
 def values(key):
     """Allowed stored values for an enum key (used by validators)."""
     return {o["value"] for o in ENUMS.get(key, [])}
+
+
+def accepted(key):
+    """What a saved record may hold: today's choices plus retired ones."""
+    return values(key) | RETIRED.get(key, set())
 
 
 def sub_issue_values(main_issue):

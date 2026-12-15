@@ -27,6 +27,7 @@ import { DistanceLegend, EndorsementLegend } from "./DistanceDot";
 import { visibleFilters, visibleColumns } from "../lib/scope";
 import { EMPTY_HINTS } from "../lib/roleUi";
 import { toDMY } from "../lib/dates";
+import Select from "./Select";
 
 // An org admin's soft delete: deleted records stay listed (marked, with
 // Restore) unless they narrow it with this filter. Nothing is ever removed.
@@ -323,7 +324,11 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
     const data = list.data?.data || [];
     return canDelete ? data.map((r) => ({ ...r, deleted_state: r.is_deleted ? "deleted" : "false" })) : data;
   }, [list.data, canDelete]);
-  const tableColumns = canDelete ? [...shownColumns, DELETED_COLUMN] : shownColumns;
+  // a column from a fixed list shows each value's name (a school's board: "RamNagar" -> "Ramnagar Board")
+  const named = shownColumns.map((c) => (c.enumKey && !c.valueLabels
+    ? { ...c, valueLabels: Object.fromEntries((boot?.enums?.[c.enumKey] || []).map((o) => [o.value, o.label])) }
+    : c));
+  const tableColumns = canDelete ? [...named, DELETED_COLUMN] : named;
 
   const [deleting, setDeleting] = useState(null);       // the row waiting for "Yes, delete"
   const afterChange = () => {
@@ -362,9 +367,9 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
   // ... and on those Master Data tabs, a box in the picker row (org admin and district manager alike)
   const scopeSearch = !listSearch && ["OA", "DM"].includes(user?.role) && !!gate && OA_SEARCH.has(resource) && (perm?.search?.length ?? 0) > 0;
   const pageSizeBox = (
-    <select className="select pagesize" value={pageSize} onChange={(e) => patch({ page_size: e.target.value })} aria-label="Rows per page">
+    <Select className="select pagesize" value={pageSize} onChange={(e) => patch({ page_size: e.target.value })} aria-label="Rows per page">
       {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
-    </select>
+    </Select>
   );
 
   const pg = list.data?.pagination || { total: 0, pages: 1, page };
@@ -449,10 +454,10 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         )}
         <div className="grow" />
         {isSA && orgScoped && !gate && (
-          <select className={`select filter-ctl ${orgFilter ? "on" : ""}`} value={orgFilter} onChange={(e) => patch({ organisation_id: e.target.value })}>
+          <Select className={`select filter-ctl ${orgFilter ? "on" : ""}`} value={orgFilter} onChange={(e) => patch({ organisation_id: e.target.value })}>
             <option value="">All organisations</option>
             {orgOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
+          </Select>
         )}
         {pageSizeBox}
       </div>

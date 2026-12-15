@@ -224,6 +224,7 @@ function cell(c, r) {
   if (c.dot === "endorsement") return <EndorsementDot value={r[c.key]} />;
   if (c.badge) return <Badge value={r[c.key]} label={c.valueLabels?.[r[c.key]]} />;
   if (c.tag) return r[c.key] ? <span className={`punch-tag punch-${r[c.key]}`}>{c.tag[r[c.key]] || r[c.key]}</span> : format(null);
+  if (c.valueLabels) return format(c.valueLabels[r[c.key]] ?? r[c.key]);
   return format(r[c.key]);
 }
 

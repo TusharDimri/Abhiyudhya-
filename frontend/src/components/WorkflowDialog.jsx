@@ -7,6 +7,7 @@ import { useBootstrap } from "../hooks/useBootstrap";
 import DateInput from "./DateInput";
 import { todayISO } from "../lib/dates";
 import { PUNCH_LABELS } from "../lib/roleUi";
+import Select from "./Select";
 
 // Principal endorsement + DM/OA issue transition (spec Part 5.21 / 3.12).
 export default function WorkflowDialog({ resource, action, row, onClose, onDone }) {
@@ -63,7 +64,7 @@ export default function WorkflowDialog({ resource, action, row, onClose, onDone 
         <div className="body">
           <div className="field">
             <label>{["transition", "maintenance"].includes(action) ? "New status" : "Decision"}</label>
-            <select className="select" value={decision} onChange={(e) => setDecision(e.target.value)}>
+            <Select className="select" value={decision} onChange={(e) => setDecision(e.target.value)}>
               {action === "endorse" &&
                 [["endorsed", "Verify"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               {action === "verify" &&
@@ -75,7 +76,7 @@ export default function WorkflowDialog({ resource, action, row, onClose, onDone 
               {action === "status" &&
                 [["Dropped Out", "Dropped out"], ["Transferred Out", "Transferred to another school"]]
                   .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Select>
           </div>
           {leaving && (
             <div className="prefill-note">

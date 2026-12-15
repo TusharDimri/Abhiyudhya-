@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Compass } from "lucide-react";
 import api from "../lib/api";
 import { ALL, pickedId } from "../lib/orgScope";
+import Select from "./Select";
 
 // with `all`, nothing picked reads as "All ..." - there's no empty choice
 function Pick({ label, value, options, onChange, placeholder, disabled, all }) {
@@ -16,11 +17,11 @@ function Pick({ label, value, options, onChange, placeholder, disabled, all }) {
   return (
     <label className="scope-pick">
       <span>{label}</span>
-      <select className={`select ${pickedId(shown) ? "on" : ""}`} value={shown} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      <Select className={`select ${pickedId(shown) ? "on" : ""}`} value={shown} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         {!all && <option value="">{placeholder}</option>}
         {all && <option value={ALL}>{all}</option>}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+      </Select>
     </label>
   );
 }

@@ -3,6 +3,7 @@ import Icon from "../../components/Icon";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import api from "../../lib/api";
+import Select from "../../components/Select";
 
 /* Who did what, and when - each entry in plain words: "Org Admin changed
    student Aarav Nair", then what changed (Enrolment: Studying → Transferred
@@ -74,10 +75,10 @@ export default function Audit() {
           <input className="input search" placeholder="Search by person's email or record type…" value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
-        <select className="select filter-ctl" value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }}>
+        <Select className="select filter-ctl" value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }}>
           <option value="">What happened: All</option>
           {ACTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
+        </Select>
       </div>
 
       <div className="card">

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon from "../../components/Icon";
 import { Plus, Search, X } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +10,7 @@ import { optionText } from "../../lib/fieldOptions";
 import { toDMY } from "../../lib/dates";
 import { useReviewGate, ReviewNotice, reviewLabel } from "../../components/ReviewGate";
 import LoginCreated from "../../components/LoginCreated";
+import Select from "../../components/Select";
 
 const ROLE_LABELS = {
   SA: "Super Admin", OA: "Organisation Admin", DM: "District Manager", DEPT: "Department Login",
@@ -28,6 +29,12 @@ export default function Users() {
   const roleChoices = isOA ? ["DM", "PR", "VT"] : isSA ? [] : Object.keys(ROLE_LABELS);
   const orgName = (id) => (boot?.options?.organisations || []).find((o) => String(o.value) === String(id))?.label;
   const schoolName = (id) => (boot?.options?.schools || []).find((s) => String(s.value) === String(id))?.label;
+  const districtNames = (ids) => (ids || [])
+    .map((id) => (boot?.options?.districts || []).find((d) => String(d.value) === String(id))?.label)
+    .filter(Boolean).join(", ");
+  // where they work, above their role: an org admin sees the school (a
+  // district manager: their districts), the super admin the organisation
+  const placeOf = (u) => (isSA ? orgName(u.organisation_id) : schoolName(u.school_id) || districtNames(u.district_ids));
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const [creating, setCreating] = useState(false);
@@ -45,6 +52,22 @@ export default function Users() {
 
   const users = list.data?.data || [];
   const canCreate = list.data?.can_create || [];
+
+  // Actions stays pinned at the right; while the rows run on underneath it
+  // (a narrow screen), a soft edge shows there is more to scroll to
+  const wrapRef = useRef(null);
+  const [runsOn, setRunsOn] = useState(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    const check = () => setRunsOn(el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    el.addEventListener("scroll", check, { passive: true });
+    return () => { ro.disconnect(); el.removeEventListener("scroll", check); };
+  }, [users.length]);
 
   const toggleStatus = useMutation({
     mutationFn: async (u) => api.patch(`/users/${u.id}`, { status: u.status === "active" ? "disabled" : "active" }),
@@ -68,32 +91,33 @@ export default function Users() {
           <input className="input search" placeholder="Search users…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         {roleChoices.length > 0 && (
-          <select className="select filter-ctl" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+          <Select className="select filter-ctl" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
             <option value="">All roles</option>
             {roleChoices.map((k) => <option key={k} value={k}>{ROLE_LABELS[k]}</option>)}
-          </select>
+          </Select>
         )}
       </div>
 
       <div className="card">
-        <div className="table-wrap">
-          <table className="data">
+        <div className={`table-wrap ${runsOn ? "runs-on" : ""}`} ref={wrapRef}>
+          <table className="data users-table">
             <thead>
-              <tr><th>Name</th><th>Email</th><th>Role</th>{isOA && <th>School</th>}{isSA && <th>Organisation</th>}<th>Status</th><th>Last login</th><th>Actions</th></tr>
+              <tr><th>Name</th><th>Email</th><th>{isSA ? "Organisation" : "School"} &amp; role</th><th>Status</th><th>Last login</th><th className="pin-end">Actions</th></tr>
             </thead>
             <tbody>
               {list.isLoading
-                ? Array.from({ length: 5 }).map((_, i) => <tr key={i}><td colSpan={isOA || isSA ? 7 : 6}><div className="skeleton" style={{ width: "60%" }} /></td></tr>)
+                ? Array.from({ length: 5 }).map((_, i) => <tr key={i}><td colSpan={6}><div className="skeleton" style={{ width: "60%" }} /></td></tr>)
                 : users.map((u) => (
                     <tr key={u.id}>
                       <td>{u.full_name}</td>
                       <td className="mono-sm">{u.email}</td>
-                      <td><span className="badge info">{u.role_label || ROLE_LABELS[u.role]}</span></td>
-                      {isOA && <td>{schoolName(u.school_id) || "—"}</td>}
-                      {isSA && <td>{orgName(u.organisation_id) || "—"}</td>}
+                      <td className="place-role">
+                        <span className="place">{placeOf(u) || <span className="muted">—</span>}</span>
+                        <span className="role">({u.role_label || ROLE_LABELS[u.role]})</span>
+                      </td>
                       <td><span className={`badge ${u.status === "active" ? "success" : "danger"}`}>{optionText(u.status)}</span></td>
                       <td className="muted">{u.last_login_at ? toDMY(u.last_login_at) : "—"}</td>
-                      <td>
+                      <td className="pin-end">
                         <div className="cell-actions">
                           <button className="btn btn-ghost btn-sm" onClick={() => setResetFor(u)}>Reset PW</button>
                           {!isSA && <button className="btn btn-ghost btn-sm" onClick={() => toggleStatus.mutate(u)}>
@@ -165,16 +189,16 @@ function CreateUser({ boot, roles, isSA, onClose, onDone }) {
         <div className="body">
           <ReviewNotice gate={review} />
           <div className="field"><label>Role <span className="req">*</span></label>
-            <select className="select" value={f.role} onChange={(e) => set("role", e.target.value)}>
+            <Select className="select" value={f.role} onChange={(e) => set("role", e.target.value)}>
               {roles.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-            </select>
+            </Select>
           </div>
           {isSA && f.role !== "SA" && (
             <div className="field"><label>Organisation <span className="req">*</span></label>
-              <select className="select" value={f.organisation_id} onChange={(e) => set("organisation_id", e.target.value)}>
+              <Select className="select" value={f.organisation_id} onChange={(e) => set("organisation_id", e.target.value)}>
                 <option value="">— Select organisation —</option>
                 {orgOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              </Select>
             </div>
           )}
           <div className="field"><label>Full name <span className="req">*</span></label><input className="input" value={f.full_name} onChange={(e) => set("full_name", e.target.value)} /></div>
@@ -185,25 +209,25 @@ function CreateUser({ boot, roles, isSA, onClose, onDone }) {
           </div>
           {needsSchool && (
             <div className="field"><label>School <span className="req">*</span></label>
-              <select className="select" value={f.school_id} disabled={orgLocked} onChange={(e) => set("school_id", e.target.value)}>
+              <Select className="select" value={f.school_id} disabled={orgLocked} onChange={(e) => set("school_id", e.target.value)}>
                 <option value="">{orgLocked ? "Select organisation first" : "— Select —"}</option>
                 {(opts.schools || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              </Select>
             </div>
           )}
           {needsLab && (
             <div className="field"><label>Lab(s) <span className="req">*</span></label>
-              <select className="select" multiple value={f.lab_ids} disabled={orgLocked} onChange={(e) => set("lab_ids", [...e.target.selectedOptions].map((o) => o.value))}>
+              <Select className="select" multiple value={f.lab_ids} disabled={orgLocked} onChange={(e) => set("lab_ids", [...e.target.selectedOptions].map((o) => o.value))}>
                 {(opts.labs || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              <span className="hint">Hold Ctrl/Cmd to select multiple.</span>
+              </Select>
+              <span className="hint">Pick as many as they need.</span>
             </div>
           )}
           {needsDistrict && (
             <div className="field"><label>District(s) <span className="req">*</span></label>
-              <select className="select" multiple value={f.district_ids} disabled={orgLocked} onChange={(e) => set("district_ids", [...e.target.selectedOptions].map((o) => o.value))}>
+              <Select className="select" multiple value={f.district_ids} disabled={orgLocked} onChange={(e) => set("district_ids", [...e.target.selectedOptions].map((o) => o.value))}>
                 {(opts.districts || []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              </Select>
             </div>
           )}
         </div>
