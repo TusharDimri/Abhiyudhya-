@@ -100,7 +100,7 @@ export default function Users() {
 
       <div className="card">
         <div className={`table-wrap ${runsOn ? "runs-on" : ""}`} ref={wrapRef}>
-          <table className="data users-table">
+          <table className="data users-table cards-sm">
             <thead>
               <tr><th>Name</th><th>Email</th><th>{isSA ? "Organisation" : "School"} &amp; role</th><th>Status</th><th>Last login</th><th className="pin-end">Actions</th></tr>
             </thead>
@@ -109,15 +109,15 @@ export default function Users() {
                 ? Array.from({ length: 5 }).map((_, i) => <tr key={i}><td colSpan={6}><div className="skeleton" style={{ width: "60%" }} /></td></tr>)
                 : users.map((u) => (
                     <tr key={u.id}>
-                      <td>{u.full_name}</td>
-                      <td className="mono-sm">{u.email}</td>
-                      <td className="place-role">
+                      <td className="cell-title" data-label="Name">{u.full_name}</td>
+                      <td className="mono-sm" data-label="Email">{u.email}</td>
+                      <td className="place-role" data-label={isSA ? "Organisation" : "School"}>
                         <span className="place">{placeOf(u) || <span className="muted">—</span>}</span>
                         <span className="role">({u.role_label || ROLE_LABELS[u.role]})</span>
                       </td>
-                      <td><span className={`badge ${u.status === "active" ? "success" : "danger"}`}>{optionText(u.status)}</span></td>
-                      <td className="muted">{u.last_login_at ? toDMY(u.last_login_at) : "—"}</td>
-                      <td className="pin-end">
+                      <td data-label="Status"><span className={`badge ${u.status === "active" ? "success" : "danger"}`}>{optionText(u.status)}</span></td>
+                      <td className="muted" data-label="Last login">{u.last_login_at ? toDMY(u.last_login_at) : "—"}</td>
+                      <td className="pin-end actions-cell">
                         <div className="cell-actions">
                           <button className="btn btn-ghost btn-sm" onClick={() => setResetFor(u)}>Reset PW</button>
                           {!isSA && <button className="btn btn-ghost btn-sm" onClick={() => toggleStatus.mutate(u)}>

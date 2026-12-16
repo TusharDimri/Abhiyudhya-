@@ -168,7 +168,7 @@ export default function DistrictManagers({ kind = "district-managers" }) {
           </div>
           <div className="card">
             <div className="table-wrap">
-              <table className="data">
+              <table className="data cards-sm">
                 <thead>
                   <tr><th>Name</th><th>Email</th><th>Mobile</th><th>Districts</th><th>Status</th><th>Last login</th>{canEdit && <th>Actions</th>}</tr>
                 </thead>
@@ -177,14 +177,14 @@ export default function DistrictManagers({ kind = "district-managers" }) {
                     ? Array.from({ length: 4 }).map((_, i) => <tr key={i}><td colSpan={canEdit ? 7 : 6}><div className="skeleton" style={{ width: "60%" }} /></td></tr>)
                     : rows.map((u) => (
                         <tr key={u.id}>
-                          <td>{u.full_name}</td>
-                          <td className="mono-sm">{u.email}</td>
-                          <td>{u.phone || "—"}</td>
-                          <td>{u.districts.map((d) => d.name).join(", ") || "—"}</td>
-                          <td><Badge value={u.status} /></td>
-                          <td className="muted">{u.last_login_at ? toDMY(u.last_login_at) : "—"}</td>
+                          <td className="cell-title" data-label="Name">{u.full_name}</td>
+                          <td className="mono-sm" data-label="Email">{u.email}</td>
+                          <td data-label="Mobile">{u.phone || "—"}</td>
+                          <td data-label="Districts">{u.districts.map((d) => d.name).join(", ") || "—"}</td>
+                          <td data-label="Status"><Badge value={u.status} /></td>
+                          <td className="muted" data-label="Last login">{u.last_login_at ? toDMY(u.last_login_at) : "—"}</td>
                           {canEdit && (
-                            <td><button className="btn btn-ghost btn-sm" onClick={() => setEditing(u)}>Edit</button></td>
+                            <td className="actions-cell"><button className="btn btn-ghost btn-sm" onClick={() => setEditing(u)}>Edit</button></td>
                           )}
                         </tr>
                       ))}
