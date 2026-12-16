@@ -573,3 +573,139 @@ table.data th.pin-end { background: var(--bg-soft); z-index: 2; }
 /* the "note it down" reminder above Submit */
 .review-note.pw-note { display: flex; gap: .55rem; align-items: flex-start; margin: 1rem 0 0; }
 .review-note.pw-note svg { flex-shrink: 0; margin-top: .1rem; color: #b7791f; }
+
+/* =====================================================================
+   Phones, tablets, laptops: nothing may widen the page. A box that runs
+   wider than the screen scrolls inside itself; it never drags the whole
+   page sideways (which made phones zoom the app out to fit it).
+   ===================================================================== */
+.main { min-width: 0; overflow-x: clip; }
+.auth-wrap { overflow-x: clip; }
+
+/* ---- dashboard charts: two to a row on a laptop, one on a tablet or phone.
+   minmax(0, 1fr) lets a chart shrink with the screen instead of holding its
+   column (and the page) at the width it was first drawn at. */
+.chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chart-card { min-width: 0; overflow: hidden; }       /* tooltips stay inside the card */
+.chart-card.chart-wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .chart-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- "Districts at a glance": the place's name stays put while the figures scroll */
+.place-table tbody th, .place-table thead th:first-child, .place-table tfoot th {
+  position: sticky; left: 0; z-index: 1; background: #fff;
+}
+.place-table thead th:first-child { background: var(--bg-soft); z-index: 3; }
+.place-table tbody tr:hover th { background: #fafbfc; }
+
+/* ---- a list that's wider than its box: a soft shadow at the edge that has
+   more, so it's clear it scrolls (Lea Verou's scroll shadows) */
+.table-wrap, .tabs {
+  background:
+    linear-gradient(90deg, var(--sh-cover, #fff) 30%, transparent) left / 32px 100% no-repeat local,
+    linear-gradient(270deg, var(--sh-cover, #fff) 30%, transparent) right / 32px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgba(16, 24, 40, .16), transparent) left / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgba(16, 24, 40, .16), transparent) right / 12px 100% no-repeat scroll;
+}
+.tabs { --sh-cover: var(--bg); scroll-snap-type: x proximity; }
+.tabs .tab, .tabs button.tab { scroll-snap-align: start; }
+
+/* ---- the disabled dropdown (e.g. School before a District is picked): one
+   grey chevron, not a row of them (.select:disabled's `background` reset the
+   repeat, size and position) */
+.ss-input:disabled { background-color: var(--bg-soft); background-repeat: no-repeat; background-size: 16px; background-position: right .85rem center; }
+.ss-input.select-sm:disabled, .ss-input.pagesize:disabled { background-size: 14px; background-position: right .6rem center; }
+
+/* the "More details" cell exists only in a phone's cards */
+table.data td.more-cell { display: none; }
+
+/* ---- the date range on the dashboard */
+.range-bar .seg button { white-space: nowrap; }
+
+@media (max-width: 640px) {
+  /* the range buttons share the row evenly, on one line */
+  .dash-controls, .range-bar, .range-bar .seg { width: 100%; }
+  .range-bar .seg { overflow-x: auto; scrollbar-width: none; }
+  .range-bar .seg::-webkit-scrollbar { display: none; }
+  .range-bar .seg button { flex: 1 1 auto; padding: .45rem .25rem; font-size: .72rem; }
+  .range-bar .custom-dates { width: 100%; }
+  .range-bar .custom-dates .date-input { flex: 1 1 0; min-width: 0; }
+  .range-bar .custom-dates input { width: 100%; }
+  .dash-controls .filter-ctl { max-width: none; flex: 1 1 100%; }
+
+  /* segmented buttons (Add / Promote / Edit Students, All / Unread ...): never
+     wider than the screen; a long label takes two lines instead of being cut */
+  .seg { max-width: 100%; }
+  .seg button { height: auto; min-height: 34px; padding: .35rem .65rem; line-height: 1.2; }
+  .manage-seg { width: 100%; }
+  .manage-seg button { flex: 1 1 0; justify-content: center; text-align: center; padding: .4rem .35rem; }
+
+  /* windows: a record or a form fills the phone, its buttons at the foot ... */
+  .overlay.center { padding: 0; }
+  .modal > .body { flex: 1 1 auto; }
+  /* ... while a short question (a new password, "delete this?") stays a card */
+  .overlay:has(> .modal-confirm) { padding: 1rem; align-items: center; }
+  .modal.modal-confirm { height: auto; max-height: calc(100dvh - 2rem); border-radius: 14px; }
+  .modal.modal-confirm > .body { flex: 0 1 auto; }
+
+  /* a search beside a filter: the search gets its own line */
+  .toolbar:has(> .filter-ctl) .search-wrap { flex: 1 1 100%; min-width: 0; }
+  .toolbar > .filter-ctl { flex: 1 1 100%; max-width: none; }
+
+  /* ---- lists as cards: one record per card, each value under its name ---- */
+  table.data.cards-sm { min-width: 0; width: 100%; }
+  table.data.cards-sm thead { display: none; }
+  table.data.cards-sm, table.data.cards-sm tbody { display: block; }
+  table.data.cards-sm tbody tr { display: block; position: relative; padding: .55rem 0 .65rem; border-bottom: 1px solid var(--line); }
+  table.data.cards-sm tbody tr:last-child { border-bottom: 0; }
+  table.data.cards-sm tbody tr:hover { background: transparent; }
+  table.data.cards-sm tbody tr > td, table.data.cards-sm tbody tr + tr > td {
+    display: flow-root; border: 0; padding: .28rem 1rem .28rem 8.6rem; white-space: normal;
+    overflow-wrap: anywhere; text-align: left; font-size: .8438rem; min-width: 0; max-width: none;
+    position: static; box-shadow: none;
+  }
+  /* the column's name, to the left of its value */
+  table.data.cards-sm td::before {
+    content: attr(data-label); float: left; width: 7.1rem; margin-left: -7.6rem;
+    font-size: .75rem; font-weight: 500; color: var(--muted); line-height: 1.5; overflow-wrap: break-word;
+  }
+  table.data.cards-sm tbody tr > td:not([data-label]), table.data.cards-sm tbody tr > td[data-label=""] { padding-left: 1rem; }
+  table.data.cards-sm td:not([data-label])::before, table.data.cards-sm td[data-label=""]::before { content: none; }
+  /* the first value is the card's title */
+  table.data.cards-sm tbody tr > td.cell-title { padding-left: 1rem; padding-bottom: .4rem; font-size: .9375rem; font-weight: 600; color: var(--ink); }
+  table.data.cards-sm td.cell-title::before { content: none; }
+  /* the record's buttons along the card's foot */
+  table.data.cards-sm tbody tr > td.actions-cell { padding: .55rem 1rem .1rem; }
+  table.data.cards-sm td.actions-cell::before { content: none; }
+  table.data.cards-sm td.actions-cell:empty, table.data.cards-sm td.actions-cell:has(> .cell-actions:empty) { display: none; }
+  table.data.cards-sm td .cell-actions { flex-wrap: wrap; justify-content: flex-start; }
+  /* the tick box at the card's top right */
+  table.data.cards-sm tbody tr > td.select-col { position: absolute; top: .75rem; right: .6rem; width: auto; padding: 0; }
+  table.data.cards-sm tbody tr:has(> td.select-col) > td.cell-title { padding-right: 2.6rem; }
+  /* row states, on the whole card */
+  table.data.cards-sm tbody tr.row-picked { background: #eff6ff; }
+  table.data.cards-sm tbody tr.row-deleted { background: #fafafa; }
+  table.data.cards-sm tbody tr.row-flash { animation: rowFlash 1s ease-in-out 2; }
+  /* a trainer's day: Punch In and Punch Out as one card, split by a dashed line */
+  table.data.cards-sm.grouped tbody tr { border-bottom: 0; border-top: 1px dashed var(--line); }
+  table.data.cards-sm.grouped tbody tr.row-group-start { border-top: 1px solid #d5dbe5; }
+  table.data.cards-sm.grouped tbody tr:first-child { border-top: 0; }
+  table.data.cards-sm.grouped tbody tr + tr.row-group-start > td, table.data.cards-sm.grouped td.cell-span { border: 0; background: none; }
+  table.data.cards-sm.grouped tbody tr.row-missing { background: #fcfcfd; }
+  table.data.cards-sm.grouped tbody tr.row-missing > td { background: none; }
+  /* "Not marked": in line with the values above it */
+  table.data.cards-sm tbody tr > td.cell-note:not([data-label]) { padding-left: 8.6rem; }
+  /* a long record: the first few values, the rest behind "More details" */
+  table.data.cards-sm tbody tr:not(.card-open) > td.cell-extra { display: none; }
+  table.data.cards-sm tbody tr > td.more-cell { display: block; padding: .15rem 1rem .1rem; }
+  .more-btn { display: inline-flex; align-items: center; gap: .25rem; background: none; border: 0; padding: .2rem 0;
+    font: inherit; font-size: .8125rem; font-weight: 600; color: var(--navy-700); cursor: pointer; }
+  .more-btn svg { transition: transform .15s ease; }
+  .more-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  /* the label keeps the app's own font, whatever its value is set in (e.g. an email) */
+  table.data.cards-sm td::before { font-family: var(--font); letter-spacing: 0; }
+  /* Users & Access: the place and role read on one line each */
+  .users-table.cards-sm td.place-role { min-width: 0; max-width: none; }
+}
+@media (max-width: 400px) {
+  .manage-seg button svg { display: none; }   /* the words alone on the smallest phones */
+}

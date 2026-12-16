@@ -2,7 +2,24 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell,
   PieChart, Pie, Legend, AreaChart, Area,
 } from "recharts";
+import { useEffect, useState } from "react";
 import { toDMY } from "../lib/dates";
+
+// a phone's width: the bar chart's school names get less room (and "…"), so
+// the bars still have some
+const NARROW = "(max-width: 480px)";
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(NARROW).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(NARROW);
+    if (!mq) return undefined;
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+const shorten = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 /* Chart colours (dataviz method):
    - magnitude bars = single sequential hue (navy)
@@ -41,13 +58,15 @@ const tooltipStyle = {
 
 export function BarCard({ title, subtitle, data, labelKey, valueKey, height = 300, loading }) {
   const rows = (data || []).map((d) => ({ label: String(d[labelKey] ?? "—"), value: d[valueKey] }));
+  const narrow = useNarrow();
   return (
     <CardShell title={title} subtitle={subtitle} empty={rows.length === 0} loading={loading} height={height}>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 28, bottom: 4, left: 8 }} barCategoryGap={10}>
           <CartesianGrid horizontal={false} stroke={GRID} />
           <XAxis type="number" allowDecimals={false} tick={{ fill: AXIS, fontSize: 12 }} axisLine={{ stroke: GRID }} tickLine={false} />
-          <YAxis type="category" dataKey="label" width={150} tick={{ fill: "#344054", fontSize: 12 }} axisLine={false} tickLine={false} />
+          <YAxis type="category" dataKey="label" width={narrow ? 122 : 150} tick={{ fill: "#344054", fontSize: narrow ? 11 : 12 }}
+                 tickFormatter={narrow ? (v) => shorten(String(v), 17) : undefined} axisLine={false} tickLine={false} />
           <Tooltip {...tooltipStyle} />
           <Bar dataKey="value" fill={NAVY} radius={[0, 4, 4, 0]} maxBarSize={22} label={{ position: "right", fill: AXIS, fontSize: 11 }} />
         </BarChart>
@@ -56,10 +75,12 @@ export function BarCard({ title, subtitle, data, labelKey, valueKey, height = 30
   );
 }
 
-export function TrendCard({ title, subtitle, data, height = 260, span = 2, loading }) {
+// the full width of the chart grid: two charts side by side on a laptop,
+// one under another on a phone (layout.css .chart-wide)
+export function TrendCard({ title, subtitle, data, height = 260, loading }) {
   const rows = (data || []).map((d) => ({ date: d.date, value: d.count }));
   return (
-    <div className="card chart-card" style={{ gridColumn: `span ${span}` }}>
+    <div className="card chart-card chart-wide">
       <div className="chart-head">
         <h3>{title}</h3>
         {subtitle && <span className="chart-sub">{subtitle}</span>}

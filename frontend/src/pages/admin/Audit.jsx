@@ -83,7 +83,7 @@ export default function Audit() {
 
       <div className="card">
         <div className="table-wrap">
-          <table className="data">
+          <table className="data cards-sm">
             <thead>
               <tr><th>When</th><th>Who</th><th>What happened</th><th>What changed</th></tr>
             </thead>
@@ -94,20 +94,20 @@ export default function Audit() {
                     const [day, time] = when(r.created_at);
                     return (
                       <tr key={r.id}>
-                        <td>
+                        <td className="cell-title" data-label="When">
                           <div>{day}</div>
                           <div className="muted" style={{ fontSize: ".75rem" }}>{time}</div>
                         </td>
-                        <td>
+                        <td data-label="Who">
                           <div style={{ fontWeight: 600 }}>{r.actor_name || "—"}</div>
                           <div className="muted" style={{ fontSize: ".75rem" }}>{ROLE_NAMES[r.actor_role] || r.actor_role}</div>
                         </td>
-                        <td>
+                        <td data-label="What happened">
                           <span className={`badge ${ACTION_BADGE[r.action] || ""}`}>{r.verb}</span>{" "}
                           <span>{r.what}</span>
                           {r.record && <div className="audit-record">{r.record}</div>}
                         </td>
-                        <td><Changes list={r.changes} /></td>
+                        <td data-label="What changed"><Changes list={r.changes} /></td>
                       </tr>
                     );
                   })}

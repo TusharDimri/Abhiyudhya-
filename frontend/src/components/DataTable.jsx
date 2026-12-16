@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Badge from "./Badge";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import DistanceDot, { EndorsementDot } from "./DistanceDot";
 import { isISODate, toDMY } from "../lib/dates";
 
@@ -35,7 +35,15 @@ function groupDays(rows, group, showMissing) {
   });
 }
 
+// a phone's card shows this many values; a record with several more keeps the
+// rest behind "More details" (only on a phone - a wider screen shows them all)
+const CARD_FIELDS = 6;
+const CARD_HIDE_FROM = CARD_FIELDS + 3;
+
 // Presentational, server-driven table with sortable headers + skeleton loader.
+// On a phone each row reads as a card (design.css .cards-sm): every cell
+// carries its column's name (data-label), the first one is the card's title
+// and the row's buttons sit along its foot.
 /* `select` (optional) puts a tick box on each row it allows, and one in the
    header for every such row on this page: { can(row), ids: Set, toggle(id),
    setAll(ids) } - e.g. the Principal ticking attendance to verify at once. */
@@ -57,10 +65,19 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
     if (flashId && flashRow.current) flashRow.current.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [flashId, rows]);
   const statusShown = columns.some((c) => c.key === "status_label");
+  // the cards opened to show every detail (phones)
+  const folds = columns.length >= CARD_HIDE_FROM;
+  const [opened, setOpened] = useState(() => new Set());
+  const toggleOpen = (id) => setOpened((o) => {
+    const n = new Set(o);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const extra = (n) => (folds && n >= CARD_FIELDS ? "cell-extra" : "");
   return (
     <div className="card">
       <div className="table-wrap">
-        <table className={group ? "data grouped" : "data"}>
+        <table className={group ? "data cards-sm grouped" : "data cards-sm"}>
           <thead>
             <tr>
               {select && (
@@ -91,10 +108,10 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
               ? Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i}>
                     {select && <td className="select-col" />}
-                    {columns.map((c) => (
-                      <td key={c.key}><div className="skeleton" style={{ width: `${50 + ((i * 7 + c.key.length) % 40)}%` }} /></td>
+                    {columns.map((c, n) => (
+                      <td key={c.key} data-label={c.label} className={n === 0 ? "cell-title" : extra(n) || undefined}><div className="skeleton" style={{ width: `${50 + ((i * 7 + c.key.length) % 40)}%` }} /></td>
                     ))}
-                    {showActions ? <td><div className="skeleton" style={{ width: 70 }} /></td> : null}
+                    {showActions ? <td className="actions-cell"><div className="skeleton" style={{ width: 70 }} /></td> : null}
                   </tr>
                 ))
               : shown.map((r) => r._missing ? (
@@ -102,17 +119,19 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                   <tr key={r.id} className={`row-missing ${r._span ? "row-group-start" : ""}`}>
                     {select && <td className="select-col" />}
                     {columns.filter((c) => (r._span || !spans.has(c.key)) && (spans.has(c.key) || c.key === group.key)).map((c) => (
-                      <td key={c.key} rowSpan={spans.has(c.key) ? r._span : undefined} className={spans.has(c.key) ? "cell-span" : undefined}>
+                      <td key={c.key} rowSpan={spans.has(c.key) ? r._span : undefined} data-label={c.label}
+                        className={[spans.has(c.key) ? "cell-span" : "", c.key === columns[0].key ? "cell-title" : ""].filter(Boolean).join(" ") || undefined}>
                         {cell(c, r)}
                       </td>
                     ))}
-                    <td colSpan={restCount} className="muted">Not marked</td>
+                    <td colSpan={restCount} className="muted cell-note">Not marked</td>
                   </tr>
                 ) : (
                   <tr key={r.id} ref={flashId && String(r.id) === String(flashId) ? flashRow : null}
                     className={[flashId && String(r.id) === String(flashId) ? "row-flash" : "",
                       select?.ids.has(String(r.id)) ? "row-picked" : "",
                       r.is_deleted ? "row-deleted" : "",
+                      opened.has(String(r.id)) ? "card-open" : "",
                       group && r._span ? "row-group-start" : ""].filter(Boolean).join(" ") || undefined}>
                     {select && (
                       <td className="select-col">
@@ -123,13 +142,22 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                       </td>
                     )}
                     {columns.filter((c) => !group || r._span || !spans.has(c.key)).map((c) => (
-                      <td key={c.key} rowSpan={group && spans.has(c.key) ? r._span : undefined}
-                        className={group && spans.has(c.key) ? "cell-span" : undefined}>
+                      <td key={c.key} rowSpan={group && spans.has(c.key) ? r._span : undefined} data-label={c.label}
+                        className={[group && spans.has(c.key) ? "cell-span" : "", c.key === columns[0].key ? "cell-title" : "",
+                          extra(columns.indexOf(c))].filter(Boolean).join(" ") || undefined}>
                         {cell(c, r)}
                       </td>
                     ))}
+                    {folds && (
+                      <td className="more-cell">
+                        <button type="button" className="more-btn" aria-expanded={opened.has(String(r.id))} onClick={() => toggleOpen(String(r.id))}>
+                          {opened.has(String(r.id)) ? "Fewer details" : `More details (${columns.length - CARD_FIELDS})`}
+                          <ChevronDown size={15} aria-hidden="true" />
+                        </button>
+                      </td>
+                    )}
                     {showActions ? (
-                      <td>
+                      <td className="actions-cell">
                         {r.is_deleted ? (
                         // soft-deleted (still in the database): it can only come back
                         <div className="cell-actions">
