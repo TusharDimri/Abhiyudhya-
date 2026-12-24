@@ -39,11 +39,14 @@ def _require_view(cfg, user):
         abort(403, description="This section is not available for your role")
 
 
-def _serialise(cfg, obj):
+def _serialise(cfg, obj, download=False):
+    """`download`: for a list's Download - without what only the screens use
+    (closed year, locked fields), which costs a lookup per record."""
     data = obj.to_dict()
-    # from an academic year that has ended: closed, the screens offer no changes
-    data["past_year"] = is_past_year(obj)
-    if cfg.locked_once_used:
+    if not download:
+        # from an academic year that has ended: closed, the screens offer no changes
+        data["past_year"] = is_past_year(obj)
+    if cfg.locked_once_used and not download:
         # the fields an edit form shows read-only, and why (each check asked once)
         used = {}
         data["locked_fields"] = {k: msg for k, (in_use, msg) in cfg.locked_once_used.items()
@@ -320,13 +323,23 @@ def export_resource(resource):
     total = q.count()
     if total > EXPORT_MAX:
         abort(400, description=f"That's {total:,} records - narrow the filters to {EXPORT_MAX:,} or fewer to download them.")
-    rows = []
-    for obj in q.all():
-        data = _serialise(cfg, obj)
-        if cfg.profile_role:
-            from app.api.profile import admin_profile_view
-            data.update(admin_profile_view(cfg.profile_role, obj, pictures=False))
-        rows.append(data)
+    # Each record names its trainer, school, verifier ... The session holds
+    # what it loads only weakly, so without this every record would fetch
+    # them again; kept here, each is fetched once for the whole download.
+    from sqlalchemy import event
+    session, kept = db.session(), []
+    keep = lambda _session, instance: kept.append(instance)  # noqa: E731
+    event.listen(session, "loaded_as_persistent", keep)
+    try:
+        rows = []
+        for obj in q.all():
+            data = _serialise(cfg, obj, download=True)
+            if cfg.profile_role:
+                from app.api.profile import admin_profile_view
+                data.update(admin_profile_view(cfg.profile_role, obj, pictures=False))
+            rows.append(data)
+    finally:
+        event.remove(session, "loaded_as_persistent", keep)
     audit.record(user, "download", cfg.model.__tablename__, None,
                  after={"label": f"{total} record{'s' if total != 1 else ''}",
                         "filters": {k: v for k, v in request.args.items() if k not in ("page", "page_size")}},

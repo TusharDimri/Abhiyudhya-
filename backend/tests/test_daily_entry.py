@@ -1082,14 +1082,18 @@ VISIT_PHOTOS = ("picture_url", "picture_2_url", "picture_3_url", "picture_4_url"
 
 @pytest.mark.parametrize("url, body, photos", [("/api/guest-lectures", "_lecture", LECTURE_PHOTOS),
                                                ("/api/field-visits", "_visit", VISIT_PHOTOS)])
-def test_visits_and_lectures_need_four_photos_and_a_pdf_report(client, world, url, body, photos):
+def test_visits_and_lectures_need_four_photos_and_a_readable_report(client, world, url, body, photos):
     make = globals()[body]
     # every one of the four photos is needed
     r = _save(client, url, make(world, **{photos[2]: None}))
     assert r.status_code == 400 and "photo 3" in r.get_json()["message"]
-    # the report is optional - but a PDF when there is one
+    # the report is optional - but a PDF, a Word file or a photo when there is
+    # one (change request, 24 Dec 2026: not only a PDF)
+    for bad in ("uploads/x/report.xlsx", "uploads/x/report.zip"):
+        r = _save(client, url, make(world, report_url=bad))
+        assert r.status_code == 400 and "PDF, a Word file or a photo" in r.get_json()["message"], bad
     r = _save(client, url, make(world, report_url="uploads/x/report.docx"))
-    assert r.status_code == 400 and "PDF" in r.get_json()["message"]
+    assert r.status_code == 201, r.get_json()
     r = _save(client, url, make(world, report_url="uploads/x/Visit Report.pdf"))
     assert r.status_code == 201, r.get_json()
     saved = r.get_json()
