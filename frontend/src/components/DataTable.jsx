@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Badge from "./Badge";
 import { ChevronDown, Plus } from "lucide-react";
 import DistanceDot, { EndorsementDot } from "./DistanceDot";
+import useCards from "../hooks/useCards";
 import { isISODate, toDMY } from "../lib/dates";
 
 // a student who has left for good - only their record is shown then
@@ -40,10 +41,19 @@ function groupDays(rows, group, showMissing) {
 const CARD_FIELDS = 6;
 const CARD_HIDE_FROM = CARD_FIELDS + 3;
 
+// so a list fits the screen (design.css .cell-wrap / .cell-long): a column with
+// a value longer than WRAP_TEXT (an organisation's name) may wrap between its
+// words; one longer than LONG_TEXT (a visit's purpose, an issue) is long text -
+// a column wide enough to read and, where the row opens in full, its first few
+// lines. Shorter values - a date, a name, a year - stay on one line.
+const WRAP_TEXT = 24;
+const LONG_TEXT = 48;
+
 // Presentational, server-driven table with sortable headers + skeleton loader.
 // On a phone each row reads as a card (design.css .cards-sm): every cell
 // carries its column's name (data-label), the first one is the card's title
-// and the row's buttons sit along its foot.
+// and the row's buttons sit along its foot. On a tablet a list too wide for
+// the screen reads as cards too, its values side by side (.as-cards, useCards).
 /* `select` (optional) puts a tick box on each row it allows, and one in the
    header for every such row on this page: { can(row), ids: Set, toggle(id),
    setAll(ids) } - e.g. the Principal ticking attendance to verify at once.
@@ -76,6 +86,29 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
     return n;
   });
   const extra = (n) => (folds && n >= CARD_FIELDS ? "cell-extra" : "");
+  // the columns of longer / long text, and whether the row opens with all of it
+  const textCols = columns.filter((c) => !c.badge && !c.dot && !c.tag);
+  const textLen = (c, r) => String(c.valueLabels?.[r[c.key]] ?? r[c.key] ?? "").length;
+  const colsOver = (n) => new Set(textCols.filter((c) => rows.some((r) => textLen(c, r) > n)).map((c) => c.key));
+  const wrapCols = colsOver(WRAP_TEXT);
+  const longCols = colsOver(LONG_TEXT);
+  const opensFull = !!onRowClick || !!rowActions?.some((a) => a === "view" || a === "record");
+  // Actions stays pinned at the right; while the rows run on underneath it
+  // (more columns than the screen holds), a soft edge shows there is more
+  const wrapRef = useRef(null);
+  const [runsOn, setRunsOn] = useState(false);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    const check = () => setRunsOn(el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    el.addEventListener("scroll", check, { passive: true });
+    return () => { ro.disconnect(); el.removeEventListener("scroll", check); };
+  }, []);
+  const cards = useCards(wrapRef, !loading, [rows, columns, showActions]);
   // a deleted record can only be restored, so it doesn't open
   const opens = (r) => !!onRowClick && !r.is_deleted;
   const rowClicked = (e, r) => {
@@ -85,8 +118,8 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
   };
   return (
     <div className="card">
-      <div className="table-wrap">
-        <table className={group ? "data cards-sm grouped" : "data cards-sm"}>
+      <div className={`table-wrap ${runsOn && showActions && !cards ? "runs-on" : ""}`} ref={wrapRef}>
+        <table className={["data cards-sm", group ? "grouped" : "", cards ? "as-cards" : ""].filter(Boolean).join(" ")}>
           <thead>
             <tr>
               {select && (
@@ -105,11 +138,12 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                     onClick={() => c.sortable !== false && onSort(c.key)}
                   >
                     {c.label}
-                    {active ? (order === "asc" ? " ▲" : " ▼") : ""}
+                    {/* (a no-break space: the arrow never wraps onto a line of its own) */}
+                    {active ? (order === "asc" ? "\u00a0▲" : "\u00a0▼") : ""}
                   </th>
                 );
               })}
-              {showActions ? <th className="no-sort">Actions</th> : null}
+              {showActions ? <th className="no-sort pin-end">Actions</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -120,7 +154,7 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                     {columns.map((c, n) => (
                       <td key={c.key} data-label={c.label} className={n === 0 ? "cell-title" : extra(n) || undefined}><div className="skeleton" style={{ width: `${50 + ((i * 7 + c.key.length) % 40)}%` }} /></td>
                     ))}
-                    {showActions ? <td className="actions-cell"><div className="skeleton" style={{ width: 70 }} /></td> : null}
+                    {showActions ? <td className="actions-cell pin-end"><div className="skeleton" style={{ width: 70 }} /></td> : null}
                   </tr>
                 ))
               : shown.map((r) => r._missing ? (
@@ -155,8 +189,9 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                     {columns.filter((c) => !group || r._span || !spans.has(c.key)).map((c) => (
                       <td key={c.key} rowSpan={group && spans.has(c.key) ? r._span : undefined} data-label={c.label}
                         className={[group && spans.has(c.key) ? "cell-span" : "", c.key === columns[0].key ? "cell-title" : "",
+                          wrapCols.has(c.key) ? "cell-wrap" : "", longCols.has(c.key) ? "cell-long" : "",
                           extra(columns.indexOf(c))].filter(Boolean).join(" ") || undefined}>
-                        {cell(c, r)}
+                        {longCols.has(c.key) ? longText(c, r, opensFull) : wrapCols.has(c.key) ? whole(cell(c, r)) : cell(c, r)}
                       </td>
                     ))}
                     {folds && (
@@ -168,7 +203,7 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                       </td>
                     )}
                     {showActions ? (
-                      <td className="actions-cell">
+                      <td className="actions-cell pin-end">
                         {r.is_deleted ? (
                         // soft-deleted (still in the database): it can only come back
                         <div className="cell-actions">
@@ -255,6 +290,45 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
         </div>
       )}
     </div>
+  );
+}
+
+// wrapping text: a range or a year ("(9-10)", "2026-27") never splits at its hyphen
+function whole(v) {
+  if (typeof v !== "string" || !/\d-\d/.test(v)) return v;
+  return v.split(/(\S*\d-\d\S*)/).map((part, i) => (i % 2 ? <span key={i} className="nowrap">{part}</span> : part));
+}
+
+// long text in its own block, its first few lines: where the row opens in full
+// (`opens`) the rest is there (and on hover); elsewhere "Show more" shows it here
+function longText(c, r, opens) {
+  const v = cell(c, r);
+  return typeof v === "string" ? <LongText text={v} opens={opens} /> : v;
+}
+
+function LongText({ text, opens }) {
+  const box = useRef(null);
+  const [full, setFull] = useState(false);
+  const [cut, setCut] = useState(false);   // more than the lines shown?
+  useEffect(() => {
+    const el = box.current;
+    if (!el || opens) return undefined;
+    const check = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text, opens, full]);
+  if (opens) return <span className="cell-text clamp" title={text.length > LONG_TEXT ? text : undefined}>{whole(text)}</span>;
+  return (
+    <>
+      <span ref={box} className={full ? "cell-text" : "cell-text clamp"}>{whole(text)}</span>
+      {(cut || full) && (
+        <button type="button" className="text-more" aria-expanded={full} onClick={() => setFull(!full)}>
+          {full ? "Show less" : "Show more"}
+        </button>
+      )}
+    </>
   );
 }
 

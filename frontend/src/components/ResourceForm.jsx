@@ -3,7 +3,7 @@ import { Check, Crosshair, MapPin, X } from "lucide-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "../lib/auth";
 import api from "../lib/api";
-import { uploadFile } from "../lib/upload";
+import { acceptPhotos, uploadFile } from "../lib/upload";
 import StudentRoster from "./StudentRoster";
 import { RowsInput } from "./ProfileFields";
 import DateInput from "./DateInput";
@@ -554,7 +554,7 @@ export default function ResourceForm({
     if (f.type === "file")
       return (
         <>
-          <input type="file" className="input" accept={f.accept || "image/*,application/pdf"} onChange={(e) => upload(f, e.target.files[0])} />
+          <input type="file" className="input" accept={acceptPhotos(f.accept || "image/*,application/pdf")} onChange={(e) => upload(f, e.target.files[0])} />
           {uploading === f.name && <span className="hint">Uploading…</span>}
           {uploading !== f.name && val && !/^https?:/.test(val) && <span className="hint">Uploaded</span>}
           <input className="input" placeholder="…or paste file URL" value={val ?? ""} onChange={(e) => set(f.name, e.target.value)} style={{ marginTop: 4 }} />

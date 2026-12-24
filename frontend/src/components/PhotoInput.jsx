@@ -11,7 +11,7 @@
    picker to fall back to if the camera won't open. */
 import { useEffect, useRef, useState } from "react";
 import { Camera, Image as ImageIcon, RefreshCw, SwitchCamera, X } from "lucide-react";
-import { shrinkPhoto, uploadFile } from "../lib/upload";
+import { acceptPhotos, isPhotoFile, previewLink, shrinkPhoto, uploadFile } from "../lib/upload";
 
 const isTouch = () => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
 const canStream = () => !!navigator.mediaDevices?.getUserMedia;
@@ -30,12 +30,14 @@ export default function PhotoInput({ value, onChange, onError, label = "Photo", 
 
   const take = async (file) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) { onError?.("Choose a photo (an image file)."); return; }
+    // (by its name too: a HEIC can come without a type, e.g. on Windows)
+    if (!isPhotoFile(file)) { onError?.("Choose a photo (an image file)."); return; }
     setBusy(true);
     try {
       const photo = await shrinkPhoto(file);
       const key = await uploadFile(photo);
-      setPreview(URL.createObjectURL(photo));
+      // a photo this browser can't show itself (a HEIC in Chrome): its JPEG copy
+      setPreview(previewLink(key) || URL.createObjectURL(photo));
       onChange(key);
       onError?.("");
     } catch {
@@ -69,14 +71,16 @@ export default function PhotoInput({ value, onChange, onError, label = "Photo", 
         <>
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden
             onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
-          <input ref={galleryRef} type="file" accept="image/*" hidden
+          <input ref={galleryRef} type="file" accept={acceptPhotos()} hidden
             onChange={(e) => { take(e.target.files[0]); e.target.value = ""; }} />
         </>
       )}
 
       {value ? (
         <div className="photo-done">
-          {preview ? <img src={preview} alt={label} /> : <span className="photo-attached"><ImageIcon size={18} /> Photo attached</span>}
+          {/* (a preview that won't show: "Photo attached" - it's uploaded either way) */}
+          {preview ? <img src={preview} alt={label} onError={() => setPreview("")} />
+            : <span className="photo-attached"><ImageIcon size={18} /> Photo attached</span>}
           <div className="photo-done-actions">
             <button type="button" className="btn btn-ghost btn-sm" onClick={openCamera} disabled={busy}>
               <RefreshCw size={14} /> Retake

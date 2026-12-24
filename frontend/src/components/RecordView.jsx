@@ -1,6 +1,7 @@
 /* "View": everything the trainer filled in on a record (attendance, a class,
    a field visit, a guest lecture), read-only, in a window over the list.
    The fields come from the module's own form, so it always matches it. */
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import api from "../lib/api";
@@ -62,6 +63,18 @@ function Students({ marks }) {
   );
 }
 
+// a photo, opening full size; one this browser can't show (the server couldn't
+// make it a JPEG): a link to the file instead of a broken picture
+function Photo({ src, label }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <a href={src} target="_blank" rel="noreferrer">Open {label.toLowerCase()} (this browser can't show it here)</a>;
+  return (
+    <a href={src} target="_blank" rel="noreferrer">
+      <img className="view-photo" src={src} alt={label} onError={() => setBroken(true)} />
+    </a>
+  );
+}
+
 function valueOf(f, data, boot) {
   const v = data[f.name];
   if (f.type === "studentmarks") return <Students marks={v} />;
@@ -72,7 +85,7 @@ function valueOf(f, data, boot) {
   }
   if (f.type === "file" || f.type === "photo") {
     const src = data[f.name.replace(/_url$/, "_src")];
-    if (src) return <a href={src} target="_blank" rel="noreferrer"><img className="view-photo" src={src} alt={f.label} /></a>;
+    if (src) return <Photo src={src} label={f.label} />;
     return v ? <span className="muted">Photo attached (not available here)</span> : <span className="muted">No photo</span>;
   }
   if (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length)) return EMPTY;

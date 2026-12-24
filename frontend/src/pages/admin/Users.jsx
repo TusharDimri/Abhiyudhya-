@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api, { apiError } from "../../lib/api";
 import { useToast } from "../../lib/toast";
 import { useBootstrap } from "../../hooks/useBootstrap";
+import useCards from "../../hooks/useCards";
 import { useAuth } from "../../lib/auth";
 import { optionText } from "../../lib/fieldOptions";
 import { toDMY } from "../../lib/dates";
@@ -68,6 +69,8 @@ export default function Users() {
     el.addEventListener("scroll", check, { passive: true });
     return () => { ro.disconnect(); el.removeEventListener("scroll", check); };
   }, [users.length]);
+  // a tablet: cards, if the table doesn't fit (hooks/useCards.js)
+  const cards = useCards(wrapRef, !list.isLoading, [list.data]);
 
   const toggleStatus = useMutation({
     mutationFn: async (u) => api.patch(`/users/${u.id}`, { status: u.status === "active" ? "disabled" : "active" }),
@@ -99,8 +102,8 @@ export default function Users() {
       </div>
 
       <div className="card">
-        <div className={`table-wrap ${runsOn ? "runs-on" : ""}`} ref={wrapRef}>
-          <table className="data users-table cards-sm">
+        <div className={`table-wrap ${runsOn && !cards ? "runs-on" : ""}`} ref={wrapRef}>
+          <table className={`data users-table cards-sm${cards ? " as-cards" : ""}`}>
             <thead>
               <tr><th>Name</th><th>Email</th><th>{isSA ? "Organisation" : "School"} &amp; role</th><th>Status</th><th>Last login</th><th className="pin-end">Actions</th></tr>
             </thead>
