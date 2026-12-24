@@ -15,6 +15,11 @@
      readOnlyFor    roles that see the value but never change it
      remember       a new form starts with the last answer this user gave
      lookup         { fill: [...] } - typing a name used before fills those fields
+
+   A module can also say:
+     rowOpensView   a click on a row opens its View window (for the roles its
+                    "view" row action names)
+     showRecordedAt that window shows when the entry was recorded
 */
 import {
   labById, jobRoleForClass, labJobRoleIds, labSections,
@@ -772,7 +777,10 @@ export const MODULES = {
     searchHint: "Search by organisation, address or purpose",
     captureLocation: true,
     yearlyTarget: true,   // 2 per level per academic year (api/targets.py)
-    rowActions: [{ action: "view", roles: ["PR", "DEPT"] }],
+    // everyone who sees the list opens an entry - its row, or View - to read all of it
+    rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }],
+    rowOpensView: true,
+    showRecordedAt: true,
     columns: [
       { key: "reporting_date", label: "Date" },
       { key: "organisation_name", label: "Organisation" },
@@ -816,7 +824,10 @@ export const MODULES = {
     searchHint: "Search by topic or lecturer",
     captureLocation: true,
     yearlyTarget: true,   // 15 per level per academic year (api/targets.py)
-    rowActions: [{ action: "view", roles: ["PR", "DEPT"] }],
+    // everyone who sees the list opens an entry - its row, or View - to read all of it
+    rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }],
+    rowOpensView: true,
+    showRecordedAt: true,
     columns: [
       { key: "reporting_date", label: "Date" },
       { key: "lecturer_name", label: "Lecturer" },

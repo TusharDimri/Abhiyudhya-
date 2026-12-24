@@ -46,8 +46,10 @@ const CARD_HIDE_FROM = CARD_FIELDS + 3;
 // and the row's buttons sit along its foot.
 /* `select` (optional) puts a tick box on each row it allows, and one in the
    header for every such row on this page: { can(row), ids: Set, toggle(id),
-   setAll(ids) } - e.g. the Principal ticking attendance to verify at once. */
-export default function DataTable({ columns, rows, loading, sort, order, onSort, onEdit, onDelete, onRestore, restoring, onRowAction, rowActions, canWrite, emptyHint, emptyAction, onEmptyAction, flashId, select, group, showMissing }) {
+   setAll(ids) } - e.g. the Principal ticking attendance to verify at once.
+   `onRowClick(row)` (optional): a click anywhere on a row opens it - except on
+   its buttons, links and tick boxes, which keep doing their own thing. */
+export default function DataTable({ columns, rows, loading, sort, order, onSort, onEdit, onDelete, onRestore, restoring, onRowAction, rowActions, canWrite, emptyHint, emptyAction, onEmptyAction, flashId, select, group, showMissing, onRowClick }) {
   const showActions = canWrite || onDelete || (rowActions && rowActions.length);
   const shown = group ? groupDays(rows, group, showMissing) : rows;
   const spans = new Set(group?.span || []);
@@ -74,6 +76,13 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
     return n;
   });
   const extra = (n) => (folds && n >= CARD_FIELDS ? "cell-extra" : "");
+  // a deleted record can only be restored, so it doesn't open
+  const opens = (r) => !!onRowClick && !r.is_deleted;
+  const rowClicked = (e, r) => {
+    if (e.target.closest("button, a, input, select, textarea, label")) return;
+    if (window.getSelection()?.toString()) return;   // selecting text to copy, not opening
+    onRowClick(r);
+  };
   return (
     <div className="card">
       <div className="table-wrap">
@@ -128,7 +137,9 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                   </tr>
                 ) : (
                   <tr key={r.id} ref={flashId && String(r.id) === String(flashId) ? flashRow : null}
-                    className={[flashId && String(r.id) === String(flashId) ? "row-flash" : "",
+                    onClick={opens(r) ? (e) => rowClicked(e, r) : undefined}
+                    className={[opens(r) ? "row-clickable" : "",
+                      flashId && String(r.id) === String(flashId) ? "row-flash" : "",
                       select?.ids.has(String(r.id)) ? "row-picked" : "",
                       r.is_deleted ? "row-deleted" : "",
                       opened.has(String(r.id)) ? "card-open" : "",

@@ -12,6 +12,16 @@ import Badge from "./Badge";
 import DistanceDot from "./DistanceDot";
 
 const EMPTY = <span className="muted">—</span>;
+// shown as a placeholder while the full record (photos, the student list) loads
+const LOADS = ["studentmarks", "file", "photo", "pdf"];
+
+// a moment the server stamped (naive UTC) as the viewer's own date and time
+function stamped(iso) {
+  if (!iso) return null;
+  const d = new Date(iso.endsWith("Z") || iso.includes("+") ? iso : `${iso}Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.toLocaleDateString("en-GB")} at ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
 
 // the name behind an id: a name the server sent (trainer_name ...) or a list
 // the page already has (labs, job roles ...)
@@ -108,6 +118,9 @@ export default function RecordView({ mod, resource, row, onClose, title, subtitl
   // which of the day's two it is (daily attendance)
   const punch = mod.punch?.labels[rec[mod.punch.key]];
   const sections = sectionsOf(mod.fields);
+  // when it was filled in: where the trainer detected their location, else when it was saved
+  const recorded = mod.showRecordedAt ? stamped(rec.location_captured_at || rec.created_at) : null;
+  const filledBy = rec.trainer_name || rec.filled_by_name;
 
   return (
     <div className="overlay center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -117,7 +130,7 @@ export default function RecordView({ mod, resource, row, onClose, title, subtitl
             <h3 style={{ margin: 0 }}>{title || `${mod.singular}${punch ? ` · ${punch}` : ""}${when ? ` · ${toDMY(when)}` : ""}`}</h3>
             <span className="drawer-sub">
               {subtitle || <>
-                {rec.trainer_name ? `Filled in by ${rec.trainer_name}` : "Filled in by the trainer"}
+                {filledBy ? `Filled in by ${filledBy}` : "Filled in by the trainer"}
                 {rec.school_name ? ` · ${rec.school_name}` : ""}
               </>}
             </span>
@@ -125,8 +138,9 @@ export default function RecordView({ mod, resource, row, onClose, title, subtitl
           <button type="button" className="close" onClick={onClose} aria-label="Close"><X size={18} strokeWidth={2} /></button>
         </header>
         <div className="body">
-          {(rec.endorsement_status || rec.verification_status || rec.distance_from_school_m !== undefined) && (
+          {(recorded || rec.endorsement_status || rec.verification_status || rec.distance_from_school_m !== undefined) && (
             <div className="view-status">
+              {recorded && <span>Recorded on <b>{recorded}</b></span>}
               {rec.verification_status && (
                 <span>Verification: <Badge value={rec.verification_status} label={optionText(rec.verification_status)} /></span>
               )}
@@ -146,7 +160,7 @@ export default function RecordView({ mod, resource, row, onClose, title, subtitl
                 {sec.fields.map((f) => (
                   <div key={f.name} className={`view-item ${["textarea", "studentmarks", "file"].includes(f.type) ? "wide" : ""}`}>
                     <dt>{f.label}</dt>
-                    <dd>{isLoading && ["studentmarks", "file"].includes(f.type) ? <div className="skeleton" style={{ width: "60%", height: 14 }} aria-label="Loading" /> : valueOf(f, rec, boot)}</dd>
+                    <dd>{isLoading && LOADS.includes(f.type) ? <div className="skeleton" style={{ width: "60%", height: 14 }} aria-label="Loading" /> : valueOf(f, rec, boot)}</dd>
                   </div>
                 ))}
               </dl>
