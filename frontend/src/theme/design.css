@@ -90,6 +90,28 @@ table.data tbody tr.row-clickable { cursor: pointer; }
 table.data tbody tr.row-clickable:hover { background: #f3f6fa; }
 table.data td .cell-actions { gap: .35rem; flex-wrap: nowrap; }
 
+/* ---- lists fit the screen (DataTable WRAP_TEXT / LONG_TEXT): a column of
+   longer text wraps between its words - never narrower than a few of them -
+   rather than pushing the last columns (and Actions) out of sight. Short
+   values (a date, a name, a year) and headers' single words stay whole. ---- */
+table.data.cards-sm { min-width: 0; }
+table.data.cards-sm th { white-space: normal; }
+table.data.cards-sm td.cell-wrap { white-space: normal; overflow-wrap: break-word; min-width: 9rem; line-height: 1.45; }
+/* long text: wide enough to read at any size, nor so wide that it squeezes
+   the columns beside it; where the row opens in full, its first three lines */
+table.data.cards-sm td.cell-long { min-width: clamp(10rem, 15vw, 20rem); }
+table.data.cards-sm .cell-text { display: block; max-width: clamp(18rem, 40vw, 48rem); }
+table.data.cards-sm .cell-text.clamp {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+table.data .nowrap { white-space: nowrap; }
+/* where the row doesn't open: the rest of it, in place */
+table.data .text-more {
+  display: inline-block; margin-top: .2rem; padding: 0; border: 0; background: none; font: inherit;
+  font-size: .75rem; font-weight: 600; color: var(--navy-700); cursor: pointer;
+}
+table.data .text-more:hover { text-decoration: underline; text-underline-offset: 2px; }
+
 /* ------------------------------------------------------------ sidebar */
 .sidebar { background: var(--navy-900); border-right: 1px solid rgba(255,255,255,.04); }
 .sidebar .brand { height: var(--header-h); border-bottom: 1px solid rgba(255,255,255,.07); }
@@ -555,6 +577,10 @@ table.data th.pin-end, table.data td.pin-end { position: sticky; right: 0; z-ind
 table.data td.pin-end { background: #fff; }
 table.data tbody tr:hover > td.pin-end { background: #fafbfc; }
 table.data th.pin-end { background: var(--bg-soft); z-index: 2; }
+/* the pinned cell keeps its row's look */
+table.data tbody tr.row-picked > td.pin-end { background: #eff6ff; }
+table.data tbody tr.row-deleted > td.pin-end { background: #fafafa; }
+table.data tbody tr.row-clickable:hover > td.pin-end { background: #f3f6fa; }
 /* a soft edge on the pinned column while rows run on under it */
 .table-wrap.runs-on th.pin-end, .table-wrap.runs-on td.pin-end {
   box-shadow: inset 1px 0 0 var(--line), -10px 0 12px -10px rgba(16, 24, 40, .22);
@@ -704,6 +730,12 @@ table.data td.more-cell { display: none; }
     font: inherit; font-size: .8125rem; font-weight: 600; color: var(--navy-700); cursor: pointer; }
   .more-btn svg { transition: transform .15s ease; }
   .more-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  /* Actions isn't pinned in a card: it takes the card's own colour (picked, flashing ...) */
+  table.data.cards-sm tbody tr > td.pin-end, table.data.cards-sm tbody tr.row-clickable:hover > td.pin-end { background: none; }
+  /* long text: the card is as wide as the phone, so a line or two more */
+  table.data.cards-sm td.cell-wrap, table.data.cards-sm td.cell-long { min-width: 0; }
+  table.data.cards-sm .cell-text { max-width: none; }
+  table.data.cards-sm .cell-text.clamp { -webkit-line-clamp: 4; line-clamp: 4; }
   /* the label keeps the app's own font, whatever its value is set in (e.g. an email) */
   table.data.cards-sm td::before { font-family: var(--font); letter-spacing: 0; }
   /* Users & Access: the place and role read on one line each */
