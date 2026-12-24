@@ -19,6 +19,13 @@ const TYPE_BY_ENDING = {
 export const acceptPhotos = (accept = "image/*") =>
   (accept.includes("image/*") ? `${accept},.heic,.heif` : accept);
 
+/* A visit's or lecture's report: a PDF, a Word file or a photo of a paper
+   one (the server's REPORT_ENDINGS, api/registry.py). */
+export const REPORT_ACCEPT = ".pdf,.doc,.docx,application/pdf,application/msword,"
+  + "application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*,.heic,.heif";
+export const isReportFile = (file) => /\.(pdf|docx?|jpe?g|png|webp|heic|heif)$/i.test(file?.name || "");
+export const isPhotoKey = (key) => /\.(jpe?g|png|webp|heic|heif)$/i.test(String(key || "").split("?")[0]);
+
 export const fileType = (file) =>
   file.type || TYPE_BY_ENDING[String(file.name).split(".").pop().toLowerCase()] || "application/octet-stream";
 export const isPhotoFile = (file) => fileType(file).startsWith("image/");

@@ -364,7 +364,7 @@ def _row(model, fields, item):
 
 
 # --------------------------------------------------------------- reading
-def _serialise(kind, rec):
+def _serialise(kind, rec, pictures=True):
     data = {k: getattr(rec, k) for k in kind["fields"] if k not in kind["sensitive"]}
     for k in kind["sensitive"]:
         data[k] = mask(getattr(rec, k))
@@ -389,9 +389,10 @@ def _serialise(kind, rec):
     data["required"] = {k: v["required"] for k, v in kind["sections"].items()}
     data["read_only_sections"] = sorted(kind.get("read_only_sections", ()))
 
-    # pictures: short-lived links the browser can open
+    # pictures: short-lived links the browser can open (not for a download,
+    # which has no pictures - a link apiece would only slow it down)
     from app.services import storage
-    for key in kind["pictures"]:
+    for key in kind["pictures"] if pictures else ():
         path = getattr(rec, key)
         try:
             data[key.replace("_url", "_src")] = (path if str(path).startswith("http") else storage.presign_download(path)) if path else None
@@ -419,12 +420,13 @@ def _write_lists(kind, rec, payload, user):
 
 
 # ------------------------------------------------- an admin filling it in
-def admin_profile_view(role, rec):
+def admin_profile_view(role, rec, pictures=True):
     """The profile fields and tables of a trainer / principal, for the admin's
-    add-and-edit form (sensitive numbers masked, pictures as links)."""
+    add-and-edit form (sensitive numbers masked, pictures as links) - and,
+    without the pictures, for a list's Download."""
     kind = PROFILES[role]
-    data = _serialise(kind, rec)
-    keys = kind["fields"] | set(kind["lists"]) | {k.replace("_url", "_src") for k in kind["pictures"]}
+    data = _serialise(kind, rec, pictures)
+    keys = kind["fields"] | set(kind["lists"]) | ({k.replace("_url", "_src") for k in kind["pictures"]} if pictures else set())
     return {k: data.get(k) for k in keys}
 
 

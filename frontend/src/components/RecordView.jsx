@@ -9,12 +9,13 @@ import { useBootstrap } from "../hooks/useBootstrap";
 import { toDMY } from "../lib/dates";
 import { optionText } from "../lib/fieldOptions";
 import { VERIFICATION_LABELS } from "../lib/roleUi";
+import { isPhotoKey } from "../lib/upload";
 import Badge from "./Badge";
 import DistanceDot from "./DistanceDot";
 
 const EMPTY = <span className="muted">—</span>;
 // shown as a placeholder while the full record (photos, the student list) loads
-const LOADS = ["studentmarks", "file", "photo", "pdf"];
+const LOADS = ["studentmarks", "file", "photo", "pdf", "report"];
 
 // a moment the server stamped (naive UTC) as the viewer's own date and time
 function stamped(iso) {
@@ -82,6 +83,14 @@ function valueOf(f, data, boot) {
     const src = data[f.name.replace(/_url$/, "_src")];
     if (src) return <a href={src} target="_blank" rel="noreferrer">Open {f.label.toLowerCase()} (PDF)</a>;
     return v ? <span className="muted">Attached (not available here)</span> : <span className="muted">None</span>;
+  }
+  // a report: a photo of it shows here; a PDF or Word file opens
+  if (f.type === "report") {
+    const src = data[f.name.replace(/_url$/, "_src")];
+    if (!src) return v ? <span className="muted">Attached (not available here)</span> : <span className="muted">None</span>;
+    if (isPhotoKey(v)) return <Photo src={src} label={f.label} />;
+    const kind = /\.docx?$/i.test(String(v).split("?")[0]) ? "Word file" : "PDF";
+    return <a href={src} target="_blank" rel="noreferrer">Open {f.label.toLowerCase()} ({kind})</a>;
   }
   if (f.type === "file" || f.type === "photo") {
     const src = data[f.name.replace(/_url$/, "_src")];
@@ -155,10 +164,12 @@ export default function RecordView({ mod, resource, row, onClose, title, subtitl
             <div className="view-status">
               {recorded && <span>Recorded on <b>{recorded}</b></span>}
               {rec.verification_status && (
-                <span>Verification: <Badge value={rec.verification_status} label={optionText(rec.verification_status)} /></span>
+                <span>Verification: <Badge value={rec.verification_status} label={optionText(rec.verification_status)} />
+                  {rec.verified_by_name && <> by <b>{rec.verified_by_name}</b></>}</span>
               )}
               {rec.endorsement_status && (
-                <span>Verification: <Badge value={rec.endorsement_status} label={VERIFICATION_LABELS[rec.endorsement_status]} /></span>
+                <span>Verification: <Badge value={rec.endorsement_status} label={VERIFICATION_LABELS[rec.endorsement_status]} />
+                  {rec.verified_by_name && <> by <b>{rec.verified_by_name}</b></>}</span>
               )}
               {rec.distance_from_school_m !== undefined && (
                 <span>Distance from school: <DistanceDot metres={rec.distance_from_school_m} /></span>

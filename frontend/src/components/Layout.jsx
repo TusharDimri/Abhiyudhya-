@@ -9,6 +9,7 @@ import LocationButton from "./LocationButton";
 import ScopeBadges from "./ScopeBadges";
 import NotificationBell from "./NotificationBell";
 import { NOTIFY_ROLES } from "../lib/notifications";
+import { LEAVE_POLICY_ROLES } from "../lib/roleUi";
 
 // Roles whose profile page holds their own record (school, lab ...) - the
 // "You're viewing" strip would only repeat it. (Everyone has a profile page.)
@@ -62,6 +63,7 @@ export default function Layout() {
     ? (ADMIN_LINKS.find((l) => loc.pathname.startsWith(l.to))?.label || "Administration")
     : seg === "master" ? MASTER_GROUP
     : seg === "profile" ? "My Profile"
+    : seg === "leave-policy" ? "Leave Policy"
     : (labelOf(MODULES[seg], user?.role) || (loc.pathname.includes("dashboard") ? "Dashboard" : "Abhiyudhya"));
 
   const item = ({ isActive }) => `nav-item ${isActive ? "active" : ""}`;
@@ -124,6 +126,11 @@ export default function Layout() {
             <NavLink to="/app/profile" className={item} title="My Profile">
               <span className="ico"><Icon name="profile" /></span> <span className="nav-label">My Profile</span>
             </NavLink>
+            {LEAVE_POLICY_ROLES.includes(user?.role) && (
+              <NavLink to="/app/leave-policy" className={item} title="Leave Policy">
+                <span className="ico"><Icon name="leave-policy" /></span> <span className="nav-label">Leave Policy</span>
+              </NavLink>
+            )}
           </div>
         </nav>
         <button type="button" className="collapse-btn" onClick={toggleCollapsed}

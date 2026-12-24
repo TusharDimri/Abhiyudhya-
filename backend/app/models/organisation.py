@@ -16,6 +16,12 @@ class Organisation(BaseModel):
     registered_address = db.Column(db.Text)
     affiliation_cert_number = db.Column(db.String(120))
     affiliation_valid_till = db.Column(db.Date)
+    # its leave policy: a PDF the org admin uploads (and replaces); trainers
+    # and coordinators read it from the Leave Policy page (api/leave_policy.py)
+    leave_policy_url = db.Column(db.String(500))
+    leave_policy_name = db.Column(db.String(200))
+    leave_policy_updated_at = db.Column(db.DateTime)
+    leave_policy_updated_by = db.Column(GUID())
 
     @property
     def initials(self):

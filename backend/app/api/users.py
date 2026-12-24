@@ -240,6 +240,38 @@ def reset_password(uid):
     return jsonify({"reset": True})
 
 
+@bp.post("/trainers/<tid>/reset-password")
+@login_required
+def reset_trainer_password(tid):
+    """A coordinator (district manager) gets a trainer in their district(s)
+    back in, from the Trainers tab: a new one-time password, shown once to pass
+    on - the trainer then chooses their own when they sign in. (Their org
+    admin resets it from Users & Access.)"""
+    from app.models.lab import Trainer
+    from app.rbac import can_access_row
+    actor = current_user()
+    if actor.role != Role.DISTRICT_MANAGER.value:
+        abort(403, description="A trainer's password is reset here by their coordinator.")
+    trainer = db.session.get(Trainer, tid)
+    if trainer is None or trainer.is_deleted:
+        abort(404)
+    if not can_access_row(trainer, actor):
+        abort(403, description="Outside your district")
+    target = db.session.get(User, trainer.user_id) if trainer.user_id else None
+    if target is None or target.is_deleted:
+        abort(409, description="This trainer has no login yet.")
+    if target.status != "active":
+        abort(409, description="This trainer's login is switched off (they have exited).")
+    password = new_password()
+    target.set_password(password)
+    target.must_change_password = True
+    target.failed_attempts = 0
+    target.locked_until = None
+    audit.record(actor, "update", "app_user", target.id, after={"password": "reset by coordinator"})
+    db.session.commit()
+    return jsonify({"full_name": target.full_name, "email": target.email, "password": password})
+
+
 # ------------------------- district managers and department logins
 # Each looks after one or more districts of an organisation. The org admin
 # adds district managers (Master Data); the super admin adds department

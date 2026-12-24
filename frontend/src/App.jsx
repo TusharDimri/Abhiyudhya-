@@ -6,6 +6,8 @@ import { isSectionHidden, MODULES, MASTER_GROUP, groupOf } from "./lib/modules";
 import Layout from "./components/Layout";
 import { useBootstrap } from "./hooks/useBootstrap";
 import Login from "./pages/Login";
+import ChooseOwnPassword from "./components/ChooseOwnPassword";
+import { LEAVE_POLICY_ROLES } from "./lib/roleUi";
 
 // Code-split heavy screens (Dashboard pulls in the charting lib) so the
 // login/initial load stays small.
@@ -20,6 +22,7 @@ const Profile = lazy(() => import("./pages/Profile"));
 const StudentsHub = lazy(() => import("./components/StudentsHub"));
 const OrgStudents = lazy(() => import("./components/OrgStudents"));
 const MyNotifications = lazy(() => import("./components/MyNotifications"));
+const LeavePolicy = lazy(() => import("./components/LeavePolicy"));
 
 // while the app checks who is logged in: the app's outline - sidebar, top bar
 // and a page of blocks - rather than an empty screen
@@ -51,6 +54,8 @@ function Protected({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <FullSpinner />;
   if (!user) return <Navigate to="/login" replace />;
+  // signed in with a one-time password: their own password first
+  if (user.must_change_password) return <ChooseOwnPassword />;
   return children;
 }
 
@@ -78,7 +83,8 @@ function SectionRoute() {
   // a trainer's Students page: View / Manage tabs, adding many at once
   if (resource === "students" && user?.role === "VT") return <StudentsHub />;
   // an org admin's Students page: View / Verify tabs
-  if (resource === "students" && user?.role === "OA") return <OrgStudents />;
+  // the org admin and the coordinator: View / Verify Students tabs
+  if (resource === "students" && ["OA", "DM"].includes(user?.role)) return <OrgStudents />;
   return <ResourcePage />;
 }
 
@@ -96,6 +102,7 @@ export default function App() {
         {/* Recycle Bin: switched off - nothing can be deleted, so nothing to restore */}
         {/* <Route path="admin/trash" element={<Suspense fallback={<PageFallback />}><AdminTrash /></Suspense>} /> */}
         <Route path="profile" element={<Suspense fallback={<PageFallback />}><Profile /></Suspense>} />
+        <Route path="leave-policy" element={<OnlyFor roles={LEAVE_POLICY_ROLES}><Suspense fallback={<PageFallback />}><LeavePolicy /></Suspense></OnlyFor>} />
         <Route path="master" element={<Suspense fallback={<PageFallback />}><MasterData /></Suspense>} />
         <Route path="master/:resource" element={<Suspense fallback={<PageFallback />}><MasterData /></Suspense>} />
         <Route path=":resource" element={<Suspense fallback={<PageFallback />}><SectionRoute /></Suspense>} />

@@ -107,6 +107,11 @@ function controlFor(col, fields, boot, asyncOptions, values) {
   if (asyncOptions?.[col]) {
     return { type: "select", label: field?.label || humanize(col), options: asyncOptions[col] };
   }
+  // a list kept by lab, filtered by the lab's trade (api/registry.py _by_trade):
+  // each trade once, where lab names repeat it school after school
+  if (col === "sector_id" && !field && boot?.options?.sectors) {
+    return { type: "select", label: "Trade", options: boot.options.sectors.map((o) => ({ value: o.value, label: o.label })) };
+  }
   // fixed enum list, bootstrap reference list, or an inline array - resolved
   // exactly the way the create/edit form resolves it, so a filter never
   // offers a value the form cannot produce

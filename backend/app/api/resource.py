@@ -266,7 +266,79 @@ def list_resource(resource):
     user = current_user()
     _require_view(cfg, user)
     model = cfg.model
+    q = _list_query(cfg, user)
 
+    if cfg.page_by:
+        return jsonify(_grouped_page(cfg, q))
+
+    q = _sorted(cfg, q)
+    page, page_size = _page_args()
+
+    # ?focus=<id> (a notification's record): open on the page that holds it,
+    # under these same filters and this order - and say whether it's there
+    focus = None
+    if request.args.get("focus"):
+        wanted = str(request.args["focus"])
+        ids = [str(i) for (i,) in q.with_entities(model.id).all()]
+        found = wanted in ids
+        if found:
+            page = ids.index(wanted) // page_size + 1
+        focus = {"id": wanted, "found": found, "page": page}
+
+    total = q.count()
+    rows = q.limit(page_size).offset((page - 1) * page_size).all()
+
+    return jsonify({
+        "data": [_serialise(cfg, r) for r in rows],
+        "pagination": {
+            "page": page, "page_size": page_size, "total": total,
+            "pages": (total + page_size - 1) // page_size,
+        },
+        **({"focus": focus} if focus else {}),
+    })
+
+
+# a list's Download (an Excel file the browser makes): the coordinator
+# (district manager), the org admin and the super admin
+EXPORT_ROLES = {Role.SUPER_ADMIN.value, Role.ORG_ADMIN.value, Role.DISTRICT_MANAGER.value}
+EXPORT_MAX = 20000
+
+
+@bp.get("/<resource>/export")
+@login_required
+def export_resource(resource):
+    """Every record the list shows under its filters, search and scope - not
+    just one page - for its Download button. A trainer's or principal's
+    profile comes too, sensitive numbers masked as on screen. Each download
+    is in the audit log."""
+    cfg = _cfg(resource)
+    user = current_user()
+    _require_view(cfg, user)
+    if user.role not in EXPORT_ROLES:
+        abort(403, description="Downloads are for the coordinator and the admins.")
+    q = _sorted(cfg, _list_query(cfg, user))
+    total = q.count()
+    if total > EXPORT_MAX:
+        abort(400, description=f"That's {total:,} records - narrow the filters to {EXPORT_MAX:,} or fewer to download them.")
+    rows = []
+    for obj in q.all():
+        data = _serialise(cfg, obj)
+        if cfg.profile_role:
+            from app.api.profile import admin_profile_view
+            data.update(admin_profile_view(cfg.profile_role, obj, pictures=False))
+        rows.append(data)
+    audit.record(user, "download", cfg.model.__tablename__, None,
+                 after={"label": f"{total} record{'s' if total != 1 else ''}",
+                        "filters": {k: v for k, v in request.args.items() if k not in ("page", "page_size")}},
+                 tell_super_admin=False)
+    db.session.commit()
+    return jsonify({"data": rows, "total": total})
+
+
+def _list_query(cfg, user):
+    """The records a list shows - scope, search, filters, period - before
+    sorting and paging (the list, and its Download)."""
+    model = cfg.model
     q = db.session.query(model)
     if hasattr(model, "is_deleted"):
         # ?deleted=all / only: an org admin's list shows what they deleted
@@ -325,11 +397,11 @@ def list_resource(resource):
             q = q.filter(col >= day_from)
         if day_to:
             q = q.filter(col <= day_to)
+    return q
 
-    if cfg.page_by:
-        return jsonify(_grouped_page(cfg, q))
 
-    # --- sort ---
+def _sorted(cfg, q):
+    model = cfg.model
     sort_col, sort_dir = cfg.default_sort
     req_sort = request.args.get("sort")
     if req_sort in cfg.sortable:
@@ -339,32 +411,7 @@ def list_resource(resource):
     if hasattr(model, sort_col):
         col = getattr(model, sort_col)
         q = q.order_by(asc(col) if sort_dir == "asc" else desc(col))
-    q = q.order_by(model.id)   # a fixed order for ties, so a row stays on the same page
-
-    page, page_size = _page_args()
-
-    # ?focus=<id> (a notification's record): open on the page that holds it,
-    # under these same filters and this order - and say whether it's there
-    focus = None
-    if request.args.get("focus"):
-        wanted = str(request.args["focus"])
-        ids = [str(i) for (i,) in q.with_entities(model.id).all()]
-        found = wanted in ids
-        if found:
-            page = ids.index(wanted) // page_size + 1
-        focus = {"id": wanted, "found": found, "page": page}
-
-    total = q.count()
-    rows = q.limit(page_size).offset((page - 1) * page_size).all()
-
-    return jsonify({
-        "data": [_serialise(cfg, r) for r in rows],
-        "pagination": {
-            "page": page, "page_size": page_size, "total": total,
-            "pages": (total + page_size - 1) // page_size,
-        },
-        **({"focus": focus} if focus else {}),
-    })
+    return q.order_by(model.id)   # a fixed order for ties, so a row stays on the same page
 
 
 def _page_args():

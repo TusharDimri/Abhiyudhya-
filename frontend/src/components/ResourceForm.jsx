@@ -3,7 +3,7 @@ import { Check, Crosshair, MapPin, X } from "lucide-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useAuth } from "../lib/auth";
 import api from "../lib/api";
-import { acceptPhotos, uploadFile } from "../lib/upload";
+import { acceptPhotos, isReportFile, REPORT_ACCEPT, uploadFile } from "../lib/upload";
 import StudentRoster from "./StudentRoster";
 import { RowsInput } from "./ProfileFields";
 import DateInput from "./DateInput";
@@ -30,7 +30,7 @@ const OPTIONKEY_RESOURCE = {
 };
 
 // Field types that need the full width of the drawer.
-const WIDE = new Set(["textarea", "file", "pdf", "multiselect", "studentmarks", "geopoint", "rows"]);
+const WIDE = new Set(["textarea", "file", "pdf", "report", "multiselect", "studentmarks", "geopoint", "rows"]);
 
 // A field may cascade off more than one answer (a curriculum module list is
 // narrowed by job role *and* by Employability/Vocational). The first parent
@@ -531,7 +531,27 @@ export default function ResourceForm({
       return <PhotoInput value={val} label={f.label} cameraOnly={!!f.cameraOnly} onChange={(key) => set(f.name, key)}
         onError={(msg) => setErrors((e) => ({ ...e, [f.name]: msg || undefined }))} />;
 
-    // a document (a report): a PDF only
+    // a visit's or lecture's report: a PDF, a Word file or a photo of it
+    if (f.type === "report")
+      return (
+        <>
+          <input type="file" className="input" accept={REPORT_ACCEPT}
+            onChange={(e) => {
+              const file = e.target.files[0];
+              if (file && !isReportFile(file)) {
+                setErrors((x) => ({ ...x, [f.name]: "Choose a PDF, a Word file or a photo." }));
+                e.target.value = "";
+                return;
+              }
+              setErrors((x) => ({ ...x, [f.name]: undefined }));
+              upload(f, file);
+            }} />
+          {uploading === f.name && <span className="hint">Uploading…</span>}
+          {uploading !== f.name && val && <span className="hint">Uploaded: {String(val).split("/").pop()}</span>}
+        </>
+      );
+
+    // a document: a PDF only
     if (f.type === "pdf")
       return (
         <>

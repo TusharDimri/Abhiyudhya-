@@ -555,7 +555,9 @@
 .dist-dot.red { background: #d92d20; box-shadow: 0 0 0 3px rgba(217, 45, 32, .2); }
 
 /* the page-size box at the right end of the filters row (pages without search) */
-.filterbar-aside { margin-left: auto; }
+.filterbar-aside { margin-left: auto; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+/* a list's Download (coordinator and admins), beside the page-size box */
+.download-btn { white-space: nowrap; }
 
 /* while a side form or dialog is open, only it scrolls - not the page behind */
 html:has(.overlay), html:has(.overlay) body { overflow: hidden; }
@@ -678,3 +680,14 @@ table.data.view-table th, table.data.view-table td { padding: .45rem .7rem; }
 .audit-changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2rem; font-size: .84rem; }
 .audit-old { color: var(--muted); text-decoration: line-through; }
 .audit-new { color: var(--navy-800); font-weight: 600; }
+
+/* the Leave Policy page: the PDF's name and Open button, then the PDF itself
+   (on a phone - whose browser can't show a PDF inside a page - just the button) */
+.policy-head, .policy-empty { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
+.policy-head > svg, .policy-empty > svg { color: var(--accent, #b8860b); flex: none; }
+.policy-title { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.policy-frame { width: 100%; height: calc(100vh - 17rem); min-height: 28rem; border: 1px solid var(--border, #e4e7ec); border-radius: 12px; background: #fff; }
+@media (max-width: 760px) {
+  .policy-frame { display: none; }
+  .policy-head .btn { flex: 1 1 100%; justify-content: center; }
+}

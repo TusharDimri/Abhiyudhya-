@@ -195,7 +195,8 @@ const MONTHS_SO_FAR = () => ACADEMIC_MONTHS.slice(0, ((new Date().getMonth() + 1
 // (in their own "Photos & Report" section of the form)
 const MEDIA = "Photos & Report";
 const photoSet = (names) => names.map((name, i) => ({ name, label: `Photo ${i + 1}`, type: "photo", required: true, group: MEDIA }));
-const reportField = { name: "report_url", label: "Report", type: "pdf", hint: "PDF only", group: MEDIA };
+// (a trainer can also add it after saving - "Add report" on their entry)
+const reportField = { name: "report_url", label: "Report", type: "report", hint: "A PDF, a Word file or a photo of the report", group: MEDIA };
 
 export const MODULES = {
   // ---------------- MASTER DATA ----------------
@@ -361,8 +362,10 @@ export const MODULES = {
       ...trainerProfileFields(["full_name", "gender", "email", "phone", "vtp_name"]),
     ],
     // an org admin's remark on the VT's performance: it reaches them as a
-    // notification (components/RemarkForm.jsx, api/registry.py "trainer-remarks")
-    rowActions: [{ action: "remark", roles: ["OA"] }],
+    // notification (components/RemarkForm.jsx, api/registry.py "trainer-remarks");
+    // a coordinator resets the password of a VT who can't sign in
+    // (components/TrainerPasswordReset.jsx)
+    rowActions: [{ action: "remark", roles: ["OA"] }, { action: "resetpw", roles: ["DM"] }],
   },
   "academic-years": {
     label: "Academic Years", singular: "Academic Year", icon: "📅", group: "Master Data",
@@ -541,7 +544,8 @@ export const MODULES = {
       // verification isn't edited in this form - an admin's Verify sets it
     ],
     rowActions: [
-      { action: "verify", roles: ["OA"] },   // trainers add students; the org admin verifies them
+      // trainers add students; the org admin or the coordinator (district manager) verifies them
+      { action: "verify", roles: ["OA", "DM"] },
       { action: "view", roles: ["DEPT"] },   // a department login reads every detail
       { action: "history", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] },
       // leaving the school: the trainer marks -> the principal records the TC -> the org admin confirms
@@ -617,7 +621,8 @@ export const MODULES = {
         defaultValue: FIRST_LAB },
     ],
     // only the principal verifies attendance; everyone else just sees it
-    rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }, { action: "endorse", roles: ["PR"] }],
+    // the Principal - or the coordinator (district manager) - verifies each day's attendance
+    rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }, { action: "endorse", roles: ["PR", "DM"] }],
   },
   // MAPP - Maasik Anushravan Praman Patra (Monthly Progress Report): the trainer's whole month of
   // attendance, uploaded as one PDF for their lab. A trainer sees their own and those of
@@ -777,8 +782,9 @@ export const MODULES = {
     searchHint: "Search by organisation, address or purpose",
     captureLocation: true,
     yearlyTarget: true,   // 2 per level per academic year (api/targets.py)
-    // everyone who sees the list opens an entry - its row, or View - to read all of it
-    rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }],
+    // everyone who sees the list opens an entry - its row, or View - to read all of it;
+    // the trainer who recorded it adds its report afterwards (components/ReportDialog.jsx)
+    rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }, { action: "report", roles: ["VT"] }],
     rowOpensView: true,
     showRecordedAt: true,
     columns: [
@@ -824,8 +830,9 @@ export const MODULES = {
     searchHint: "Search by topic or lecturer",
     captureLocation: true,
     yearlyTarget: true,   // 15 per level per academic year (api/targets.py)
-    // everyone who sees the list opens an entry - its row, or View - to read all of it
-    rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }],
+    // everyone who sees the list opens an entry - its row, or View - to read all of it;
+    // the trainer who recorded it adds its report afterwards (components/ReportDialog.jsx)
+    rowActions: [{ action: "view", roles: ["VT", "PR", "DM", "DEPT", "OA", "SA"] }, { action: "report", roles: ["VT"] }],
     rowOpensView: true,
     showRecordedAt: true,
     columns: [
@@ -1072,25 +1079,27 @@ export const ORG_ADMIN_SCOPE = {
   ].map((k) => [k, { needs: "school", param: "school_id" }])),
 };
 
-// the filters an org admin gets on each list (no search boxes for them)
+// the filters an org admin gets on each list (no search boxes for them). A
+// list kept by lab is filtered by its trade (sector_id), not by lab: lab names
+// repeat a trade school after school ("IT/ITeS Lab" x 247)
 const ORG_ADMIN_FILTERS = {
   states: [], districts: [], sectors: [], "social-categories": [], principals: [],
   schools: ["school_type"],
   labs: ["sector_id"],
-  trainers: ["lab_id", "trainer_status"],
+  trainers: ["sector_id", "trainer_status"],
   "academic-years": ["is_current"],
   "job-roles": ["sector_id", "class_band"],
-  students: ["lab_id", "class_grade", "section", "academic_year", "verification_status", "enrolment_status"],
+  students: ["sector_id", "class_grade", "section", "academic_year", "verification_status", "enrolment_status"],
   assessments: ["academic_year", "assessment_type", "result"],
-  attendance: ["trainer_id", "lab_id", "date", "endorsement_status"],
-  "class-attendance": ["trainer_id", "lab_id", "class_grade", "section", "date", "endorsement_status"],
+  attendance: ["trainer_id", "sector_id", "date", "endorsement_status"],
+  "class-attendance": ["trainer_id", "sector_id", "class_grade", "section", "date", "endorsement_status"],
   "principal-issues": ["workflow_status", "academic_year"],
   "org-issues": ["workflow_status", "academic_year"],
   "dept-issues": ["workflow_status"],
-  issues: ["trainer_id", "lab_id", "workflow_status", "academic_year"],
-  "field-visits": ["lab_id", "academic_year", "class_grade", "section"],
-  "guest-lectures": ["lab_id", "academic_year", "class_grade", "section"],
-  equipment: ["lab_id", "trainer_id"],
+  issues: ["trainer_id", "sector_id", "workflow_status", "academic_year"],
+  "field-visits": ["sector_id", "academic_year", "class_grade", "section"],
+  "guest-lectures": ["sector_id", "academic_year", "class_grade", "section"],
+  equipment: ["sector_id", "trainer_id"],
   "equipment-maintenance": ["maintenance_status"],
   "ojt-placements": ["academic_year", "placement_placed", "apprenticeship_placed"],
   notifications: ["category", "is_read"],

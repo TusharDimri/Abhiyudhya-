@@ -73,6 +73,10 @@ const create = (path) => `${path}?new=1`;
 // original names (endorsed / submitted).
 export const ISSUE_STATUS_LABELS = { open: "Open", "in-progress": "In progress", resolved: "Resolved" };
 
+// who has the Leave Policy page: the trainers and coordinators read it, the
+// org admin uploads it (components/LeavePolicy.jsx)
+export const LEAVE_POLICY_ROLES = ["VT", "DM", "OA"];
+
 export const VERIFICATION_LABELS = {
   endorsed: "Verified",
   submitted: "Pending verification",
@@ -95,6 +99,8 @@ export const QUICK_ACTIONS = {
     { label: "Users & access", icon: "users", to: "/app/admin/users" },
   ],
   DM: [
+    { label: "Students awaiting verification", icon: "students", to: "/app/students?tab=verify&scope=all" },
+    { label: "Daily attendance to verify", icon: "attendance", to: "/app/attendance?endorsement_status=submitted&scope=all" },
     { label: "VT issues needing action", icon: "issues", to: "/app/issues?workflow_status=open&scope=all" },
     { label: "Principal issues needing action", icon: "principal-issues", to: "/app/principal-issues?workflow_status=open&scope=all" },
     { label: "Maintenance needing action", icon: "equipment-maintenance", to: "/app/equipment-maintenance?maintenance_status=Reported&scope=all" },

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import Icon from "./Icon";
-import { CalendarRange, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Plus, Search, X } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, Plus, Search, X } from "lucide-react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
@@ -22,11 +22,15 @@ import ResolveDialog from "./ResolveDialog";
 import RecordView from "./RecordView";
 import RemarkForm from "./RemarkForm";
 import LoginCreated from "./LoginCreated";
+import TrainerPasswordReset from "./TrainerPasswordReset";
+import ReportDialog from "./ReportDialog";
 import BulkVerify from "./BulkVerify";
 import { DistanceLegend, EndorsementLegend } from "./DistanceDot";
 import { visibleFilters, visibleColumns } from "../lib/scope";
 import { EMPTY_HINTS } from "../lib/roleUi";
 import { toDMY } from "../lib/dates";
+import { exportSheet } from "../lib/exportList";
+import { makeXlsx, saveFile } from "../lib/xlsx";
 import Select from "./Select";
 
 // An org admin's soft delete: deleted records stay listed (marked, with
@@ -45,6 +49,14 @@ const DELETED_COLUMN = { key: "deleted_state", label: "Deleted", badge: true, so
 
 const CONTROL_KEYS = ["page", "page_size", "q", "sort", "order", "new"];
 const PAGE_SIZES = [15, 25, 50, 100];
+// who may download a list as an Excel file: the coordinator and the admins
+const DOWNLOAD_ROLES = ["SA", "OA", "DM"];
+// "Sectors / Trades - 24-12-2026.xlsx": a name every computer accepts
+const fileName = (title) => {
+  const d = new Date();
+  const day = [d.getDate(), d.getMonth() + 1].map((n) => String(n).padStart(2, "0")).join("-");
+  return `${String(title).replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim()} - ${day}-${d.getFullYear()}.xlsx`;
+};
 
 /* One module's list: search, filters, table, paging, and the create/edit
    drawer. Can also be embedded in another page (the Students tabs):
@@ -77,6 +89,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
   const [newLogin, setNewLogin] = useState(null);   // a login just made with a new trainer / principal
   const [pageAction, setPageAction] = useState(null);
   const [searchInput, setSearchInput] = useState(sp.get("q") || "");
+  const [downloading, setDownloading] = useState(false);
 
   // an admin's list shows everything in reach to begin with - every district
   // and school (a super admin: every organisation); picking one only narrows it
@@ -95,7 +108,12 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
   const canDelete = !readOnly && !!perm?.can_delete;          // may (soft) delete and restore
   // a role may be offered just the filters that matter to it
   const roleFilters = mod?.filtersFor?.[user?.role];
-  const filterCols = [...(perm?.filters || []).filter((c) => !roleFilters || roleFilters.includes(c)),
+  // a list kept by lab: Trade for those across many schools, Lab for a
+  // principal or a trainer (their own school's few labs)
+  const byLab = (perm?.filters || []).includes("lab_id") && (perm?.filters || []).includes("sector_id");
+  const oneSchool = ["PR", "VT"].includes(user?.role);
+  const filterCols = [...(perm?.filters || []).filter((c) => !roleFilters || roleFilters.includes(c))
+    .filter((c) => !byLab || c !== (oneSchool ? "sector_id" : "lab_id")),
     ...(canDelete ? ["deleted"] : [])];
   const isSA = !!boot?.is_platform_admin;
   const orgOptions = boot?.options?.organisations || [];
@@ -304,9 +322,10 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
     }
   };
 
-  // the Principal ticks attendance records and verifies them together; the
-  // ticks are for what's on screen, so they clear when the list changes
-  const bulkVerify = user?.role === "PR" && rowActions.includes("endorse");
+  // the Principal (or the coordinator, for daily attendance) ticks attendance
+  // records and verifies them together; the ticks are for what's on screen,
+  // so they clear when the list changes
+  const bulkVerify = ["PR", "DM"].includes(user?.role) && rowActions.includes("endorse");
   const [picked, setPicked] = useState(() => new Set());
   useEffect(() => { setPicked(new Set()); }, [apiParams]);
   const select = bulkVerify ? {
@@ -370,6 +389,36 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
     <Select className="select pagesize" value={pageSize} onChange={(e) => patch({ page_size: e.target.value })} aria-label="Rows per page">
       {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
     </Select>
+  );
+
+  // Download: every record under the filters picked (not just this page),
+  // as an Excel file made here in the browser
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const p = new URLSearchParams(apiParams);
+      for (const k of ["page", "page_size", "focus"]) p.delete(k);
+      const sent = (await api.get(`/${resource}/export?${p}`)).data.data || [];
+      if (!sent.length) {
+        push("Nothing to download - no records match these filters.", "info");
+        return;
+      }
+      const got = canDelete ? sent.map((r) => ({ ...r, deleted_state: r.is_deleted ? "deleted" : "false" })) : sent;
+      const title = mod.pageTitle || labelOf(mod, user?.role);
+      const sheet = exportSheet({ mod, columns: tableColumns, rows: got, boot, role: user?.role });
+      saveFile(makeXlsx(title, sheet.headers, sheet.rows), fileName(title));
+      push(`Downloaded ${got.length} record${got.length === 1 ? "" : "s"}`, "success");
+    } catch (e) {
+      push(apiError(e), "error");
+    } finally {
+      setDownloading(false);
+    }
+  };
+  const downloadBtn = DOWNLOAD_ROLES.includes(user?.role) && (
+    <button type="button" className="btn btn-ghost download-btn" onClick={download} disabled={downloading}
+      title="Download every record under the filters picked, as an Excel file">
+      <Download size={15} /> {downloading ? "Preparing…" : "Download"}
+    </button>
   );
 
   const pg = list.data?.pagination || { total: 0, pages: 1, page };
@@ -459,6 +508,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
             {orgOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </Select>
         )}
+        {downloadBtn}
         {pageSizeBox}
       </div>
       )}
@@ -470,7 +520,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         values={filterValues}
         onChange={(col, val) => patch({ [col]: val })}
         onClear={() => patch(Object.fromEntries(filterCols.map((c) => [c, ""])))}
-        aside={toolbarRow ? null : pageSizeBox}
+        aside={toolbarRow ? null : <>{downloadBtn}{pageSizeBox}</>}
         schoolId={gate?.needs === "school" ? gateId || undefined : undefined}
       />
 
@@ -493,6 +543,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
       <DataTable
         columns={tableColumns}
         rows={rows}
+        me={user?.id}
         flashId={flashId}
         loading={list.isLoading}
         sort={sort}
@@ -671,7 +722,15 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         <RemarkForm trainer={workflow.row} boot={boot} role={user?.role} onClose={() => setWorkflow(null)} />
       )}
 
-      {workflow && !["history", "view", "record", "tc", "leftverify", "resolve", "remark"].includes(workflow.action) && !(workflow.action === "verify" && resource === "students") && (
+      {workflow?.action === "report" && (
+        <ReportDialog resource={resource} row={workflow.row} onClose={() => setWorkflow(null)} />
+      )}
+
+      {workflow?.action === "resetpw" && (
+        <TrainerPasswordReset row={workflow.row} onClose={() => setWorkflow(null)} />
+      )}
+
+      {workflow && !["history", "view", "record", "tc", "leftverify", "resolve", "remark", "resetpw", "report"].includes(workflow.action) && !(workflow.action === "verify" && resource === "students") && (
         <WorkflowDialog
           resource={resource}
           action={workflow.action}
