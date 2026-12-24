@@ -7,6 +7,12 @@ import Layout from "./components/Layout";
 import { useBootstrap } from "./hooks/useBootstrap";
 import Login from "./pages/Login";
 import ChooseOwnPassword from "./components/ChooseOwnPassword";
+
+// Ask someone who signed in with a one-time password to choose their own
+// before anything else (components/ChooseOwnPassword.jsx). Switched off for
+// now: everyone keeps the password they already use, and can change it from
+// My Profile whenever they like. `true` turns the screen back on.
+const ASK_FOR_OWN_PASSWORD = false;
 import { LEAVE_POLICY_ROLES } from "./lib/roleUi";
 
 // Code-split heavy screens (Dashboard pulls in the charting lib) so the
@@ -54,8 +60,8 @@ function Protected({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <FullSpinner />;
   if (!user) return <Navigate to="/login" replace />;
-  // signed in with a one-time password: their own password first
-  if (user.must_change_password) return <ChooseOwnPassword />;
+  // signed in with a one-time password: their own password first (when switched on)
+  if (ASK_FOR_OWN_PASSWORD && user.must_change_password) return <ChooseOwnPassword />;
   return children;
 }
 

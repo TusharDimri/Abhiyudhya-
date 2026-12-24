@@ -54,7 +54,7 @@ export default function LoginCreated({ name, username, password, onDone, reset =
           <CopyField label="Username" value={username} />
           <CopyField label="Password" value={password} />
           <p className="muted" style={{ fontSize: ".82rem" }}>
-            This password is shown only now. They'll be asked to set their own password the first time they log in.
+            This password is shown only now. They can keep using it, or change it themselves from My Profile.
             {reset ? " If it's lost, reset it again here." : " If it's lost, reset it from Users & Access."}
           </p>
         </div>

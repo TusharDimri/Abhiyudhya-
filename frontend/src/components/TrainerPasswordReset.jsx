@@ -1,7 +1,7 @@
 /* A coordinator (district manager) gets a trainer who can't sign in back in,
    from the Trainers tab: "Reset password?" -> a new one-time password, shown
-   once with the username to pass on. The trainer then chooses their own when
-   they sign in (api/users.py reset_trainer_password). */
+   once with the username to pass on, which the trainer then signs in with
+   (api/users.py reset_trainer_password). */
 import { useMutation } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
 import LoginCreated from "./LoginCreated";
@@ -22,7 +22,7 @@ export default function TrainerPasswordReset({ row, onClose }) {
           <p><strong>{row.full_name}</strong>{row.school_name ? ` · ${row.school_name}` : ""}</p>
           <p className="muted">
             Their current password stops working and a new one-time password is shown here for you to give them.
-            When they sign in with it, they choose a password of their own. A login locked by wrong passwords opens again too.
+            They can keep using it, or change it themselves from My Profile. A login locked by wrong passwords opens again too.
           </p>
           {reset.isError && <div className="field-error" role="alert">{apiError(reset.error)}</div>}
         </div>
