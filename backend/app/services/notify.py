@@ -383,12 +383,16 @@ def guest_lecture_added(rec, actor):
 
 
 # --------------------------------------------------------------- trainer
+def _verifier(actor):
+    return "your coordinator" if actor.role == "DM" else "the principal"
+
+
 def attendance_verified(rec, actor, kind):
     path = "attendance" if kind == "daily" else "class-attendance"
     what = _daily_what(rec).lower().replace("punch", "Punch") if kind == "daily" else f"Class {rec.class_grade} attendance"
     _send(user_by_id(rec.created_by) or trainer_user(rec.trainer_id), actor, org_id=rec.organisation_id,
           title="Attendance verified",
-          body=f"Your {what} for {dmy(rec.date)} was verified by the principal.",
+          body=f"Your {what} for {dmy(rec.date)} was verified by {_verifier(actor)}.",
           category="attendance", link=_link(path, record=rec, endorsement_status="endorsed"))
 
 
@@ -408,7 +412,7 @@ def attendance_verified_many(recs, actor, kind):
         dates = ", ".join(dmy(d) for d in sorted({r.date for r in group}))
         _send(user_by_id(first.created_by) or trainer_user(first.trainer_id), actor, org_id=first.organisation_id,
               title=f"{len(group)} attendance records verified",
-              body=f"Your {what} for {dates} was verified by the principal."[:300],
+              body=f"Your {what} for {dates} was verified by {_verifier(actor)}."[:300],
               category="attendance", link=_link(path, endorsement_status="endorsed"))
 
 

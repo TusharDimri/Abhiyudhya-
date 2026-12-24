@@ -5,7 +5,8 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify, abort
 
 from app.extensions import db
-from app.models.operations import ClassAttendance, DailyAttendance, DeptIssue, OrgIssue, PrincipalIssue, VTIssue
+from app.models.operations import (ClassAttendance, DailyAttendance, DeptIssue, FieldVisit, GuestLecture, OrgIssue,
+                                   PrincipalIssue, VTIssue)
 from app.models.student import Student
 from app.rbac import login_required, current_user, can_access_row
 from app.rbac.roles import Role
@@ -18,13 +19,14 @@ bp = Blueprint("workflow", __name__, url_prefix="/api/workflow")
 @bp.post("/students/<uid>/verify")
 @login_required
 def verify_student(uid):
-    """The org admin verifies a student the trainer added - at Class 9 and
-    again at Class 11 (spec Part 2.7). (Not the district manager or the
-    super admin - they only read.)"""
+    """The org admin - or the coordinator (district manager), for their
+    district(s) - verifies a student the trainer added, at Class 9 and again
+    at Class 11 (spec Part 2.7). Whoever does it first; the record keeps who.
+    (Not the super admin - they only read.)"""
     from datetime import datetime
     user = current_user()
-    if user.role != Role.ORG_ADMIN.value:
-        abort(403, description="Students are verified by the org admin.")
+    if user.role not in (Role.ORG_ADMIN.value, Role.DISTRICT_MANAGER.value):
+        abort(403, description="Students are verified by the org admin or the coordinator.")
     rec = db.session.get(Student, uid)
     if rec is None or rec.is_deleted:
         abort(404)
@@ -45,12 +47,24 @@ def verify_student(uid):
     return jsonify({"id": str(rec.id), "verification_status": status})
 
 
+def _may_verify(user, model):
+    """The Principal verifies their school's attendance; the coordinator
+    (district manager) verifies daily attendance in their district(s) too -
+    whoever does it first. Class attendance stays with the Principal."""
+    if user.role == Role.PRINCIPAL.value:
+        return
+    if user.role == Role.DISTRICT_MANAGER.value and model is DailyAttendance:
+        return
+    abort(403, description="Daily attendance is verified by the Principal or the coordinator; "
+                           "class attendance by the Principal.")
+
+
 def _endorse(model, uid):
-    """The Principal verifies a trainer's attendance record for their school
-    (stored as 'endorsed'). Once verified the trainer can no longer change it."""
+    """The Principal (or, for daily attendance, the coordinator) verifies a
+    trainer's attendance record (stored as 'endorsed'). Once verified the
+    trainer can no longer change it."""
     user = current_user()
-    if user.role != Role.PRINCIPAL.value:
-        abort(403, description="Only the Principal can verify attendance")
+    _may_verify(user, model)
     rec = db.session.get(model, uid)
     if rec is None or rec.is_deleted:
         abort(404)
@@ -79,15 +93,15 @@ def _endorse(model, uid):
 @bp.post("/<any(attendance, 'class-attendance'):which>/endorse-bulk")
 @login_required
 def endorse_many(which):
-    """The Principal verifies several attendance records at once (the ticked
+    """The Principal (or the coordinator, for daily attendance) verifies
+    several attendance records at once (the ticked
     rows of a page). Each gets the same checks as one verified on its own;
     any that can't be (already verified, a closed year, not their school)
     are skipped and counted. Each trainer is told once, for all of theirs."""
     from app.services.academic_year import is_past_year
     user = current_user()
-    if user.role != Role.PRINCIPAL.value:
-        abort(403, description="Only the Principal can verify attendance")
     model = DailyAttendance if which == "attendance" else ClassAttendance
+    _may_verify(user, model)
     ids = (request.get_json(silent=True) or {}).get("ids") or []
     if not isinstance(ids, list) or not ids:
         abort(400, description="Tick the attendance records to verify.")
@@ -126,6 +140,40 @@ def endorse_attendance(uid):
 @login_required
 def endorse_class_attendance(uid):
     return _endorse(ClassAttendance, uid)
+
+
+REPORTED = {"field-visits": FieldVisit, "guest-lectures": GuestLecture}
+
+
+@bp.post("/<any('field-visits', 'guest-lectures'):which>/<uid>/report")
+@login_required
+def add_report(which, uid):
+    """The trainer who recorded a field visit or guest lecture adds its report
+    - or a better one - after saving it: reports are written afterwards, often
+    on paper (a photo) or in Word. Only the report changes; the rest stays as
+    it was saved, locked for them."""
+    from app.api.registry import report_error
+    user = current_user()
+    if user.role != Role.TRAINER.value:
+        abort(403, description="The trainer who recorded it adds its report.")
+    model = REPORTED[which]
+    rec = db.session.get(model, uid)
+    if rec is None or rec.is_deleted:
+        abort(404)
+    if rec.created_by != user.id or not can_access_row(rec, user):
+        abort(403, description="Only the trainer who recorded it adds its report.")
+    guard_closed_year(rec, user)
+    key = ((request.get_json(silent=True) or {}).get("report_url") or "").strip()
+    if not key.startswith("uploads/"):
+        abort(400, description="Upload the report first.")
+    err = report_error(key)
+    if err:
+        abort(400, description=err)
+    before = {"report_url": rec.report_url}
+    rec.report_url = key
+    audit.record(user, "update", model.__tablename__, rec.id, before=before, after={"report_url": key})
+    db.session.commit()
+    return jsonify({"id": str(rec.id), "report_url": key})
 
 
 ISSUE_KINDS = {"issues": ("vt", VTIssue, "vt_issue"), "principal-issues": ("pr", PrincipalIssue, "principal_issue"),

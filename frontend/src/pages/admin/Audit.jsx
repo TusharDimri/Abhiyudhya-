@@ -10,7 +10,7 @@ import useCards from "../../hooks/useCards";
    student Aarav Nair", then what changed (Enrolment: Studying → Transferred
    Out). */
 const ACTION_BADGE = { create: "success", update: "info", delete: "danger", restore: "gold" };
-const ACTIONS = [["create", "Added"], ["update", "Changed"], ["delete", "Deleted"], ["restore", "Restored"]];
+const ACTIONS = [["create", "Added"], ["update", "Changed"], ["delete", "Deleted"], ["restore", "Restored"], ["download", "Downloaded"]];
 const ROLE_NAMES = { SA: "Super Admin", OA: "Org Admin", DM: "District Manager", DEPT: "Department Login", PR: "Principal", VT: "Trainer" };
 
 function when(iso) {

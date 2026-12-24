@@ -59,7 +59,7 @@ const LONG_TEXT = 48;
    setAll(ids) } - e.g. the Principal ticking attendance to verify at once.
    `onRowClick(row)` (optional): a click anywhere on a row opens it - except on
    its buttons, links and tick boxes, which keep doing their own thing. */
-export default function DataTable({ columns, rows, loading, sort, order, onSort, onEdit, onDelete, onRestore, restoring, onRowAction, rowActions, canWrite, emptyHint, emptyAction, onEmptyAction, flashId, select, group, showMissing, onRowClick }) {
+export default function DataTable({ columns, rows, loading, sort, order, onSort, onEdit, onDelete, onRestore, restoring, onRowAction, rowActions, canWrite, emptyHint, emptyAction, onEmptyAction, flashId, select, group, showMissing, onRowClick, me }) {
   const showActions = canWrite || onDelete || (rowActions && rowActions.length);
   const shown = group ? groupDays(rows, group, showMissing) : rows;
   const spans = new Set(group?.span || []);
@@ -241,6 +241,16 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
                           {/* a VT still working: an org admin's remark on their performance */}
                           {rowActions?.includes("remark") && r.trainer_status !== "exited" && (
                             <button className="btn btn-ghost btn-sm" onClick={() => onRowAction("remark", r)}>Remark</button>
+                          )}
+                          {/* the trainer who recorded a visit or lecture adds its report afterwards */}
+                          {rowActions?.includes("report") && me && String(r.created_by) === String(me) && !r.past_year && (
+                            <button className="btn btn-ghost btn-sm" onClick={() => onRowAction("report", r)}>
+                              {r.report_url ? "Replace report" : "Add report"}
+                            </button>
+                          )}
+                          {/* a coordinator gets a VT who can't sign in back in */}
+                          {rowActions?.includes("resetpw") && r.trainer_status !== "exited" && (
+                            <button className="btn btn-ghost btn-sm" onClick={() => onRowAction("resetpw", r)}>Reset password</button>
                           )}
                           {rowActions?.includes("history") && (
                             <button className="btn btn-ghost btn-sm" onClick={() => onRowAction("history", r)}>History</button>

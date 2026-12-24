@@ -104,6 +104,7 @@ ENTITY_NAMES = {
     "ojt_placement": "OJT / placement", "notification": "notification",
     "monthly_attendance_report": "Monthly Progress Report (MAPP)",
     "trainer_remark": "Remark on a VT",
+    "leave_policy": "leave policy",
 }
 FIELD_NAMES = {
     "dob": "Date of birth", "workflow_status": "Status", "endorsement_status": "Verification",
@@ -152,7 +153,7 @@ def _value(v):
 def _changes(action, before, after):
     """[{field, from, to}] - for an edit, only what changed; for a new record,
     nothing (it was added whole)."""
-    if not isinstance(after, dict) or action == "create":
+    if not isinstance(after, dict) or action in ("create", "download"):
         return []
     before = before if isinstance(before, dict) else {}
     out = []
@@ -168,8 +169,10 @@ def _changes(action, before, after):
 
 def _verb(action, after):
     after = after if isinstance(after, dict) else {}
-    if after.get("password") == "reset by admin":
+    if str(after.get("password", "")).startswith("reset by"):     # an admin's, or a coordinator's
         return "Reset the password of"
+    if action == "download":                                     # a list's Download (Excel)
+        return "Downloaded"
     if after.get("endorsement_status") == "endorsed" or after.get("verification_status") == "verified":
         return "Verified"
     if after.get("workflow_status") == "resolved" or after.get("maintenance_status") == "Resolved":

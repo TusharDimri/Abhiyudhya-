@@ -366,18 +366,27 @@ VISIT_PHOTOS = ("picture_url", "picture_2_url", "picture_3_url", "picture_4_url"
 LECTURE_PHOTOS = ("photo_url", "photo_2_url", "photo_3_url", "photo_4_url")
 
 
+# a visit's or lecture's report: written up afterwards, often on paper (a
+# photo of it) or in Word - so a PDF, a Word file or a photo
+REPORT_ENDINGS = (".pdf", ".doc", ".docx", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
+
+
+def report_error(key):
+    if key and not key.split("?")[0].lower().endswith(REPORT_ENDINGS):
+        return "The report must be a PDF, a Word file or a photo."
+    return None
+
+
 def _photos_and_report_error(instance, photos, what, is_create):
     """A field visit or guest lecture is recorded with all four photos (asked
     for when it's added; older records may have one) and, if there is one, a
-    report - a PDF."""
+    report (REPORT_ENDINGS) - which the trainer may also add later
+    (api/workflow.py add_report)."""
     if is_create:
         missing = [str(i + 1) for i, f in enumerate(photos) if not (getattr(instance, f) or "").strip()]
         if missing:
             return f"Add all 4 photos of the {what} (missing: photo {', '.join(missing)})."
-    report = (instance.report_url or "").strip()
-    if report and not report.split("?")[0].lower().endswith(".pdf"):
-        return "The report must be a PDF file."
-    return None
+    return report_error((instance.report_url or "").strip())
 
 
 def _validate_guest_lecture(instance, user, is_create=False):
@@ -512,15 +521,30 @@ def _trainer_name(obj):
     return tr.full_name if tr else None
 
 
+def _verified_by(user_id):
+    """Who verified a record, and as what: "Asha Rao (District Manager)"."""
+    from app.extensions import db
+    from app.rbac.roles import ROLE_LABELS, Role
+    u = db.session.get(M.User, user_id) if user_id else None
+    if u is None:
+        return None
+    try:
+        return f"{u.full_name} ({ROLE_LABELS[Role(u.role)]})"
+    except (KeyError, ValueError):
+        return u.full_name
+
+
 def _attendance_display(obj):
-    return {**_school_name(obj), "trainer_name": _trainer_name(obj)}
+    return {**_school_name(obj), "trainer_name": _trainer_name(obj),
+            "verified_by_name": _verified_by(obj.endorsed_by) if obj.endorsement_status == "endorsed" else None}
 
 
 def _class_attendance_display(obj):
     marks = [m for m in obj.student_marks if not m.is_deleted]
     present = sum(1 for m in marks if m.present)
     return {"trainer_name": _trainer_name(obj), "attended_count": present,
-            "attended": f"{present} of {len(marks)}" if marks else None}
+            "attended": f"{present} of {len(marks)}" if marks else None,
+            "verified_by_name": _verified_by(obj.endorsed_by) if obj.endorsement_status == "endorsed" else None}
 
 
 def _validate_class_attendance(instance, user, is_create=False):
@@ -672,6 +696,7 @@ def _student_display(obj):
     if obj.enrolment_status in ("Dropped Out", "Transferred Out"):
         stage = "Left"
     return {"full_name": obj.full_name, **_school_name(obj),
+            "verified_by_name": _verified_by(obj.verified_by) if obj.verification_status == "verified" else None,
             "status_label": stage or obj.enrolment_status,
             "skill_name": sector.name if sector else None,
             "level": f"Level {level}" if level else None,
@@ -1103,6 +1128,21 @@ def _any_section(query, model, value):
     wanted = [s.strip() for s in str(value).split(",") if s.strip()]
     padded = func.concat(",", func.replace(model.sections, " ", ""), ",")
     return query.filter(or_(*[padded.like(f"%,{s},%") for s in wanted])) if wanted else query
+
+
+def _by_trade(query, model, value):
+    """?sector_id= on a list kept by lab: the records of every lab of that
+    trade. Lab names differ school to school ("IT/ITeS Lab", "IT/ ITes"), so
+    a district's Lab filter repeats a trade; the Trade filter lists it once.
+    Several at once (?sector_id=a,b) means any of them."""
+    import uuid
+    from app.extensions import db
+    try:
+        wanted = [uuid.UUID(v.strip()) for v in str(value).split(",") if v.strip()]
+    except ValueError:
+        return query.filter(False)
+    labs = db.session.query(M.Lab.id).filter(M.Lab.sector_id.in_(wanted))
+    return query.filter(model.lab_id.in_(labs))
 
 
 def _sessions_by_module(query, model, value):
@@ -1645,6 +1685,11 @@ def _finalise():
                 cfg.view_roles.append(r)
         if cfg.date_field is None:
             cfg.date_field = DATE_FIELDS.get(name)
+        # every list with a Lab filter can be filtered by trade too (_by_trade)
+        if "lab_id" in cfg.filters and hasattr(cfg.model, "lab_id") and "sector_id" not in cfg.filters:
+            at = cfg.filters.index("lab_id") + 1     # in the Lab filter's place
+            cfg.filters = [*cfg.filters[:at], "sector_id", *cfg.filters[at:]]
+            cfg.extra_filters = {**(cfg.extra_filters or {}), "sector_id": _by_trade}
 
 
 _finalise()

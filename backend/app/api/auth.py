@@ -19,6 +19,17 @@ bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 MAX_FAILED = 5
 LOCK_MINUTES = 15
+# who gets a locked-out trainer back in (a district manager resets it from Trainers)
+ASK_FOR_RESET = "or ask your coordinator to reset your password"
+
+
+def _password_ok(user, password):
+    """The password as typed - or without spaces around it, as a password
+    pasted from a message or a spreadsheet often has."""
+    if user.check_password(password):
+        return True
+    trimmed = password.strip()
+    return bool(trimmed) and trimmed != password and user.check_password(trimmed)
 
 
 @bp.post("/login")
@@ -34,17 +45,25 @@ def login():
     # account lockout after repeated failures (brute-force protection)
     if user and user.locked_until and user.locked_until > datetime.utcnow():
         mins = int((user.locked_until - datetime.utcnow()).total_seconds() // 60) + 1
-        abort(429, description=f"Account temporarily locked. Try again in {mins} minute(s).")
+        abort(429, description=f"This login is locked after {MAX_FAILED} wrong passwords. "
+                               f"Try again in {mins} minute{'s' if mins != 1 else ''}, {ASK_FOR_RESET}.")
 
-    if user is None or not user.check_password(password):
-        if user is not None:
-            user.failed_attempts = (user.failed_attempts or 0) + 1
-            if user.failed_attempts >= MAX_FAILED:
-                user.locked_until = datetime.utcnow() + timedelta(minutes=LOCK_MINUTES)
-                user.failed_attempts = 0
+    if user is None or not _password_ok(user, password):
+        if user is None:
+            abort(401, description="Invalid email or password.")
+        # each wrong password says how many are left before the lock - so a
+        # trainer stops and asks for a reset instead of locking themselves out
+        user.failed_attempts = (user.failed_attempts or 0) + 1
+        if user.failed_attempts >= MAX_FAILED:
+            user.locked_until = datetime.utcnow() + timedelta(minutes=LOCK_MINUTES)
+            user.failed_attempts = 0
             db.session.commit()
-        # identical message whether or not the email exists (no user enumeration)
-        abort(401, description="Invalid email or password")
+            abort(429, description=f"That was the {MAX_FAILED}th wrong password: this login is locked for "
+                                   f"{LOCK_MINUTES} minutes. Try again after that, {ASK_FOR_RESET}.")
+        left = MAX_FAILED - user.failed_attempts
+        db.session.commit()
+        abort(401, description=f"Invalid email or password. {left} more wrong "
+                               f"{'try' if left == 1 else 'tries'} and this login is locked for {LOCK_MINUTES} minutes.")
 
     if user.status != "active":
         abort(403, description="Account is not active")

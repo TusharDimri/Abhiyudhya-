@@ -1,7 +1,7 @@
 /* One icon set for the whole app (lucide - clean line icons), instead of
    emoji: each module and each kind of notification has its own. */
 import {
-  Bell, BookMarked, BookOpen, Briefcase, BriefcaseBusiness, Building, Building2, Bus, CalendarCheck,
+  Bell, BookMarked, BookOpen, Briefcase, BriefcaseBusiness, Building, Building2, Bus, CalendarCheck, CalendarOff,
   CalendarRange, ClipboardCheck, ClipboardList, Database, Factory, FileText, FileUp, Flag, FlaskConical, GraduationCap, Landmark,
   LayoutDashboard, Link2, Map, MapPin, MessageSquare, MessageSquareWarning, Mic, Monitor, NotebookPen,
   NotebookText, Presentation, School, ScrollText, Tags, Trash2, TriangleAlert, UserCheck, UserCog, UserRound, Users,
@@ -11,7 +11,7 @@ import {
 // a module (by its key) and the fixed pages
 const ICONS = {
   // pages
-  dashboard: LayoutDashboard, notifications: Bell, master: Database, profile: UserRound,
+  dashboard: LayoutDashboard, notifications: Bell, master: Database, profile: UserRound, "leave-policy": CalendarOff,
   users: UsersRound, audit: ScrollText, trash: Trash2,
   // master data
   organisations: Building2, states: Map, districts: MapPin, "district-managers": UserCog, "department-logins": Landmark, schools: School, principals: GraduationCap,

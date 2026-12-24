@@ -13,7 +13,7 @@ import { useReviewGate, reviewLabel } from "./ReviewGate";
 export const NOTE_DOWN_SECONDS = 15;
 
 // the server's own rule (utils/security.py), told before it is asked
-function problemWith(pw, again) {
+export function problemWith(pw, again) {
   if (pw.length < 8) return "Use at least 8 characters.";
   if (pw.length > 128) return "Use at most 128 characters.";
   if ([/[A-Z]/, /[a-z]/, /\d/].filter((rx) => rx.test(pw)).length < 2) return "Mix upper and lower case letters and numbers.";
@@ -21,7 +21,7 @@ function problemWith(pw, again) {
   return null;
 }
 
-function PasswordBox({ label, value, onChange, readOnly, autoFocus }) {
+export function PasswordBox({ label, value, onChange, readOnly, autoFocus }) {
   const [shown, setShown] = useState(false);
   return (
     <div className="field">
