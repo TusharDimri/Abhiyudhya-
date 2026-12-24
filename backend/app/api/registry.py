@@ -194,7 +194,21 @@ def register(cfg: ResourceConfig):
 
 # ---- helpers for computed display fields (keeps list screens readable) ----
 def _school_name(obj):
-    return {"school_name": obj.school.name if getattr(obj, "school", None) else None}
+    """Through the record's `school` link - or its school_id, where the model has
+    no link (field visits, guest lectures, principal issues)."""
+    from app.extensions import db
+    school = getattr(obj, "school", None)
+    if school is None and getattr(obj, "school_id", None):
+        school = db.session.get(M.School, obj.school_id)
+    return {"school_name": school.name if school else None}
+
+
+def _visit_display(obj):
+    """A field visit or guest lecture: its school and who filled it in, for the
+    View window every role opens from the list."""
+    from app.extensions import db
+    by = db.session.get(M.User, obj.created_by) if obj.created_by else None
+    return {**_school_name(obj), "filled_by_name": by.full_name if by else None}
 
 
 def _student_name(obj):
@@ -1448,7 +1462,7 @@ register(ResourceConfig(
     filters=["school_id", "lab_id", "job_role_id", "academic_year", "class_grade", "section"],
     extra_filters={"section": _any_section},
     sortable=["reporting_date", "created_at"], default_sort=("reporting_date", "desc"),
-    computed=_school_name,
+    computed=_visit_display,
     validate=_validate_field_visit,
     captures_location=True,
     children=[ChildCollection("student_marks", M.FieldVisitStudentMark,
@@ -1467,7 +1481,7 @@ register(ResourceConfig(
     filters=["school_id", "lab_id", "academic_year", "class_grade", "section"],
     extra_filters={"section": _any_section},
     sortable=["reporting_date", "created_at"], default_sort=("reporting_date", "desc"),
-    computed=_school_name,
+    computed=_visit_display,
     validate=_validate_guest_lecture,
     captures_location=True,
     children=[ChildCollection("student_marks", M.GuestLectureStudentMark,

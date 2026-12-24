@@ -505,6 +505,7 @@ export default function ResourcePage({ resourceKey, embedded, readOnly, onlyActi
         onRestore={canDelete ? (r) => restore.mutate(r) : undefined}
         restoring={restore.isPending ? restore.variables?.id : null}
         onRowAction={(action, r) => setWorkflow({ action, row: r })}
+        onRowClick={mod.rowOpensView && rowActions.includes("view") ? (r) => setWorkflow({ action: "view", row: r }) : undefined}
         emptyHint={EMPTY_HINTS[resource]?.[user?.role]}
         emptyAction={canWrite && !hideCreate ? (mod.addLabel || `New ${mod.singular}`) : null}
         onEmptyAction={() => setEditing({})}

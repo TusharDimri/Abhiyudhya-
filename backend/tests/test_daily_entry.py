@@ -1096,6 +1096,26 @@ def test_visits_and_lectures_need_four_photos_and_a_pdf_report(client, world, ur
     assert all(saved[f] for f in photos) and saved["report_url"].endswith(".pdf")
 
 
+@pytest.mark.parametrize("url, body, photos", [("/api/guest-lectures", "_lecture", LECTURE_PHOTOS),
+                                               ("/api/field-visits", "_visit", VISIT_PHOTOS)])
+def test_visits_and_lectures_open_in_full_for_whoever_lists_them(client, world, url, body, photos):
+    """The View window: the trainer and an org admin open the same record - its
+    school, who filled it in, when, and a link for each photo."""
+    oa = User(organisation_id=world["org"].id, full_name="OA", email="oa@x.com", role="OA")
+    oa.set_password("Password@123")
+    db.session.add(oa)
+    db.session.commit()
+    saved = _save(client, url, globals()[body](world))
+    assert saved.status_code == 201, saved.get_json()
+    for email in ("vt@x.com", "oa@x.com"):
+        r = client.get(f"{url}/{saved.get_json()['id']}", headers=_as(client, email))
+        assert r.status_code == 200, (email, r.get_json())
+        rec = r.get_json()
+        assert (rec["school_name"], rec["filled_by_name"]) == ("Sch", "VT"), email
+        assert rec["location_captured_at"].startswith("2026-09-25T09:30")
+        assert all(f.replace("_url", "_src") in rec for f in photos)
+
+
 def test_guest_lecture_with_only_the_simple_fields(client, world):
     r = _save(client, "/api/guest-lectures", _lecture(world))
     assert r.status_code == 201, r.get_json()
