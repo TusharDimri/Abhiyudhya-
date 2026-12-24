@@ -236,3 +236,23 @@ def presign():
         return jsonify(storage.presign_upload(filename, content_type))
     except Exception as exc:  # storage may be unconfigured locally
         return jsonify({"error": "storage_unavailable", "detail": str(exc)}), 503
+
+
+@bp.post("/uploads/viewable")
+@login_required
+def viewable():
+    """Straight after a photo's upload: a photo only Safari shows (a phone's
+    HEIC) gets its JPEG copy now (services/photos.py), so it opens at once
+    wherever it's shown - and `view_src`, a link to the copy, is the form's
+    preview of it. Any other file: nothing to do."""
+    from app.services import photos
+    path = str((request.get_json(silent=True) or {}).get("path") or "")
+    if not path.startswith("uploads/"):
+        return jsonify({"error": "bad_path", "message": "That isn't an uploaded file."}), 400
+    if not photos.needs_copy(path):
+        return jsonify({"path": path, "view_src": None})
+    try:
+        photos.make_copy(path)
+        return jsonify({"path": path, "view_src": storage.presign_download(path)})
+    except Exception as exc:  # unreadable, or storage unreachable: it's tried again when the photo is opened
+        return jsonify({"error": "not_converted", "detail": str(exc)}), 422

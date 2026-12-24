@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Icon from "../../components/Icon";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import api from "../../lib/api";
 import Select from "../../components/Select";
+import useCards from "../../hooks/useCards";
 
 /* Who did what, and when - each entry in plain words: "Org Admin changed
    student Aarav Nair", then what changed (Enrolment: Studying → Transferred
@@ -58,6 +59,9 @@ export default function Audit() {
 
   const rows = q.data?.data || [];
   const pg = q.data?.pagination || { page: 1, pages: 1, total: 0 };
+  // a tablet: cards, if the table doesn't fit (hooks/useCards.js)
+  const wrapRef = useRef(null);
+  const cards = useCards(wrapRef, !q.isLoading, [q.data]);
 
   return (
     <div className="stack" style={{ gap: "1rem" }}>
@@ -82,8 +86,8 @@ export default function Audit() {
       </div>
 
       <div className="card">
-        <div className="table-wrap">
-          <table className="data cards-sm">
+        <div className="table-wrap" ref={wrapRef}>
+          <table className={`data cards-sm${cards ? " as-cards" : ""}`}>
             <thead>
               <tr><th>When</th><th>Who</th><th>What happened</th><th>What changed</th></tr>
             </thead>
@@ -107,7 +111,7 @@ export default function Audit() {
                           <span>{r.what}</span>
                           {r.record && <div className="audit-record">{r.record}</div>}
                         </td>
-                        <td data-label="What changed"><Changes list={r.changes} /></td>
+                        <td className="card-wide" data-label="What changed"><Changes list={r.changes} /></td>
                       </tr>
                     );
                   })}

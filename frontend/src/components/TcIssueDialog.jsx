@@ -6,7 +6,7 @@ import { Check, X } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import api, { apiError } from "../lib/api";
 import { useToast } from "../lib/toast";
-import { uploadFile } from "../lib/upload";
+import { acceptPhotos, previewLink, uploadFile } from "../lib/upload";
 import { todayISO, toDMY } from "../lib/dates";
 import DateInput from "./DateInput";
 import { useReviewGate, ReviewNotice, reviewLabel } from "./ReviewGate";
@@ -26,8 +26,10 @@ export default function TcIssueDialog({ row, onClose, onDone }) {
     if (!file) return;
     setUploading(true);
     try {
-      setTcUrl(await uploadFile(file));
-      setPreview(URL.createObjectURL(file));
+      const key = await uploadFile(file);
+      setTcUrl(key);
+      // a photo this browser can't show itself (a HEIC in Chrome): its JPEG copy
+      setPreview(previewLink(key) || URL.createObjectURL(file));
     } catch (e) {
       push(e.message || "Upload failed", "error");
     } finally {
@@ -67,9 +69,9 @@ export default function TcIssueDialog({ row, onClose, onDone }) {
           </div>
           <div className="field">
             <label>Photo of the TC <span className="req">*</span></label>
-            <input type="file" accept="image/*" onChange={(e) => pick(e.target.files?.[0])} disabled={uploading} />
+            <input type="file" accept={acceptPhotos()} onChange={(e) => pick(e.target.files?.[0])} disabled={uploading} />
             {uploading && <span className="hint">Uploading…</span>}
-            {preview && <img src={preview} alt="TC" className="view-photo" style={{ marginTop: ".5rem" }} />}
+            {preview && <img src={preview} alt="TC" className="view-photo" style={{ marginTop: ".5rem" }} onError={() => setPreview("")} />}
           </div>
           <div className="fgrid">
             <div className="field">

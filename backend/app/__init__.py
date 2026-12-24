@@ -218,6 +218,18 @@ def _register_cli(app):
         if not ok:
             raise SystemExit(1)
 
+    @app.cli.command("convert-photos")
+    @click.option("--dry-run", is_flag=True, help="Only count them: nothing is made.")
+    def convert_photos(dry_run):
+        """A JPEG copy of every stored photo only Safari can show (a phone's
+        HEIC / HEIF), so each one opens straight away in every browser. The
+        photos and the records are left as they are; safe to rerun - a photo
+        that has its copy is skipped. (Without this, each copy is made the
+        first time its photo is opened.) See app/services/photos.py."""
+        from app.services.photos import convert_all
+        if convert_all(click.echo, dry_run=dry_run):
+            raise SystemExit(1)
+
     @app.cli.command("seed")
     def seed():
         from app.seed import run_seed

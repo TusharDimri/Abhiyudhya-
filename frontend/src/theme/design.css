@@ -644,8 +644,76 @@ table.data tbody tr.row-clickable:hover > td.pin-end { background: #f3f6fa; }
 .ss-input:disabled { background-color: var(--bg-soft); background-repeat: no-repeat; background-size: 16px; background-position: right .85rem center; }
 .ss-input.select-sm:disabled, .ss-input.pagesize:disabled { background-size: 14px; background-position: right .6rem center; }
 
-/* the "More details" cell exists only in a phone's cards */
+/* the "More details" cell exists only in cards (a phone's, a tablet's) */
 table.data td.more-cell { display: none; }
+.more-btn { display: inline-flex; align-items: center; gap: .25rem; background: none; border: 0; padding: .2rem 0;
+  font: inherit; font-size: .8125rem; font-weight: 600; color: var(--navy-700); cursor: pointer; }
+.more-btn svg { transition: transform .15s ease; }
+.more-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* ---- a tablet (or a window as narrow as one): a list too wide for the
+   screen reads as cards (hooks/useCards.js) - one record to a card, its title
+   across the top, its values side by side beneath it, each under its name,
+   long text and the buttons across the whole card. (A phone has its own
+   cards, below: one value to a line.) ---- */
+@media (min-width: 641px) {
+  table.data.as-cards { min-width: 0; width: 100%; }
+  table.data.as-cards thead { display: none; }
+  table.data.as-cards, table.data.as-cards tbody { display: block; }
+  table.data.as-cards tbody tr {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .7rem 1.5rem;
+    position: relative; padding: .95rem 1.25rem 1rem; border-bottom: 1px solid var(--line);
+  }
+  table.data.as-cards tbody tr:last-child { border-bottom: 0; }
+  table.data.as-cards tbody tr > td, table.data.as-cards tbody tr + tr > td {
+    display: block; padding: 0; border: 0; white-space: normal; overflow-wrap: break-word; line-height: 1.45;
+    min-width: 0; max-width: none; position: static; box-shadow: none; background: none;
+  }
+  table.data.as-cards td.cell-wrap, table.data.as-cards td.cell-long { min-width: 0; }
+  table.data.as-cards .cell-text { max-width: none; }
+  /* each value under its column's name, set like the table's headers */
+  table.data.as-cards td::before {
+    content: attr(data-label); display: block; margin-bottom: .15rem;
+    font-family: var(--font); font-size: .6875rem; font-weight: 600; line-height: 1.4;
+    letter-spacing: .04em; text-transform: uppercase; color: var(--muted);
+  }
+  table.data.as-cards td:not([data-label])::before, table.data.as-cards td[data-label=""]::before { content: none; }
+  /* across the whole card: its title, long text, the buttons - the short
+     values together under the title, then the long text, then the buttons */
+  table.data.as-cards tbody tr > td:is(.cell-title, .cell-long, .card-wide, .actions-cell, .more-cell, .cell-note) { grid-column: 1 / -1; }
+  table.data.as-cards tbody tr > td:is(.cell-long, .card-wide) { order: 1; }
+  table.data.as-cards tbody tr > td.more-cell { order: 2; }
+  table.data.as-cards tbody tr > td.actions-cell { order: 3; }
+  table.data.as-cards tbody tr > td.cell-title { font-size: .9375rem; font-weight: 600; color: var(--ink); }
+  table.data.as-cards td.cell-title::before { content: none; }
+  table.data.as-cards td.actions-cell:empty, table.data.as-cards td.actions-cell:has(> .cell-actions:empty) { display: none; }
+  table.data.as-cards td .cell-actions { flex-wrap: wrap; justify-content: flex-start; }
+  /* the tick box at the card's top right */
+  table.data.as-cards tbody tr > td.select-col { position: absolute; top: 1rem; right: 1.1rem; width: auto; }
+  table.data.as-cards tbody tr:has(> td.select-col) > td.cell-title { padding-right: 2.4rem; }
+  /* row states, on the whole card (Actions isn't pinned in a card) */
+  table.data.as-cards tbody tr.row-picked { background: #eff6ff; }
+  table.data.as-cards tbody tr.row-deleted { background: #fafafa; }
+  table.data.as-cards tbody tr > td.pin-end, table.data.as-cards tbody tr:hover > td.pin-end,
+  table.data.as-cards tbody tr.row-clickable:hover > td.pin-end { background: none; }
+  table.data.as-cards tbody tr.row-flash { animation: rowFlash 1s ease-in-out 2; box-shadow: inset 3px 0 0 #3b82f6; }
+  table.data.as-cards tbody tr.row-flash > td { animation: none; box-shadow: none; }
+  /* a trainer's day: Punch In and Punch Out as one card, split by a dashed line */
+  table.data.as-cards.grouped tbody tr { border-bottom: 0; border-top: 1px dashed var(--line); }
+  table.data.as-cards.grouped tbody tr.row-group-start { border-top: 1px solid #d5dbe5; }
+  table.data.as-cards.grouped tbody tr:first-child { border-top: 0; }
+  table.data.as-cards.grouped tbody tr + tr.row-group-start > td, table.data.as-cards.grouped td.cell-span { border: 0; background: none; }
+  table.data.as-cards.grouped tbody tr.row-missing { background: #fcfcfd; }
+  table.data.as-cards.grouped tbody tr.row-missing > td { background: none; }
+  /* a long record: its first few values, the rest behind "More details" */
+  table.data.as-cards tbody tr:not(.card-open) > td.cell-extra { display: none; }
+  table.data.as-cards tbody tr > td.more-cell { display: block; margin-top: -.2rem; }
+  /* Users & Access: the place and role, whatever their length */
+  .users-table.as-cards td.place-role { min-width: 0; max-width: none; }
+}
+@media (min-width: 641px) and (prefers-reduced-motion: reduce) {
+  table.data.as-cards tbody tr.row-flash { animation: none; background: #dbeafe; }
+}
 
 /* ---- the date range on the dashboard */
 .range-bar .seg button { white-space: nowrap; }
@@ -726,10 +794,6 @@ table.data td.more-cell { display: none; }
   /* a long record: the first few values, the rest behind "More details" */
   table.data.cards-sm tbody tr:not(.card-open) > td.cell-extra { display: none; }
   table.data.cards-sm tbody tr > td.more-cell { display: block; padding: .15rem 1rem .1rem; }
-  .more-btn { display: inline-flex; align-items: center; gap: .25rem; background: none; border: 0; padding: .2rem 0;
-    font: inherit; font-size: .8125rem; font-weight: 600; color: var(--navy-700); cursor: pointer; }
-  .more-btn svg { transition: transform .15s ease; }
-  .more-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
   /* Actions isn't pinned in a card: it takes the card's own colour (picked, flashing ...) */
   table.data.cards-sm tbody tr > td.pin-end, table.data.cards-sm tbody tr.row-clickable:hover > td.pin-end { background: none; }
   /* long text: the card is as wide as the phone, so a line or two more */

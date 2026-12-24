@@ -10,6 +10,7 @@ import { Plus, X } from "lucide-react";
 import api, { apiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useBootstrap } from "../hooks/useBootstrap";
+import useCards from "../hooks/useCards";
 import { useToast } from "../lib/toast";
 import { useOrgScope } from "../lib/orgScope";
 import { toDMY } from "../lib/dates";
@@ -139,6 +140,9 @@ export default function DistrictManagers({ kind = "district-managers" }) {
     enabled: !!orgId,
   });
   const rows = list.data || [];
+  // a tablet: cards, if the table doesn't fit (hooks/useCards.js)
+  const wrapRef = useRef(null);
+  const cards = useCards(wrapRef, !list.isLoading, [list.data]);
 
   return (
     <div className="stack" style={{ gap: "1rem" }}>
@@ -167,8 +171,8 @@ export default function DistrictManagers({ kind = "district-managers" }) {
             </div>
           </div>
           <div className="card">
-            <div className="table-wrap">
-              <table className="data cards-sm">
+            <div className="table-wrap" ref={wrapRef}>
+              <table className={`data cards-sm${cards ? " as-cards" : ""}`}>
                 <thead>
                   <tr><th>Name</th><th>Email</th><th>Mobile</th><th>Districts</th><th>Status</th><th>Last login</th>{canEdit && <th>Actions</th>}</tr>
                 </thead>

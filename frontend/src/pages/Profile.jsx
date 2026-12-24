@@ -6,7 +6,7 @@ import api, { apiError } from "../lib/api";
 import { useToast } from "../lib/toast";
 import { useBootstrap } from "../hooks/useBootstrap";
 import { toDMY } from "../lib/dates";
-import { uploadFile } from "../lib/upload";
+import { acceptPhotos, uploadFile } from "../lib/upload";
 import { useAuth } from "../lib/auth";
 import {
   GENERAL, ADDRESS, BANK, TABLES, PR_GENERAL, PR_SERVICE, PR_POSTING, PR_PRABHARI, PR_TABLES, Control,
@@ -158,7 +158,7 @@ function PictureSlot({ label, field, src, save, saving }) {
       <div className="picture-box">{src ? <img src={src} alt={label} /> : <span className="muted">No {label.toLowerCase()} yet</span>}</div>
       <label className="btn btn-ghost btn-sm">
         {busy || saving ? "Uploading…" : src ? "Replace" : "Upload"} {label}
-        <input type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files[0])} />
+        <input type="file" accept={acceptPhotos()} hidden onChange={(e) => pick(e.target.files[0])} />
       </label>
     </div>
   );
@@ -175,7 +175,7 @@ function Hero({ d, subtitle, chips, save, onPassword }) {
         {d.photo_src ? <img src={d.photo_src} alt="" /> : <span>{initials}</span>}
         {save && (
           <label className="profile-photo-edit" title="Change photo">
-            <Camera size={16} /><input type="file" accept="image/*" hidden onChange={async (e) => {
+            <Camera size={16} /><input type="file" accept={acceptPhotos()} hidden onChange={async (e) => {
               const f = e.target.files[0]; if (!f) return;
               try { save({ photo_url: await uploadFile(f) }); } catch (err) { push(err.message || "Upload failed", "error"); }
             }} />

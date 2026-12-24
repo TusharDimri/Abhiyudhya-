@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Badge from "./Badge";
 import { ChevronDown, Plus } from "lucide-react";
 import DistanceDot, { EndorsementDot } from "./DistanceDot";
+import useCards from "../hooks/useCards";
 import { isISODate, toDMY } from "../lib/dates";
 
 // a student who has left for good - only their record is shown then
@@ -51,7 +52,8 @@ const LONG_TEXT = 48;
 // Presentational, server-driven table with sortable headers + skeleton loader.
 // On a phone each row reads as a card (design.css .cards-sm): every cell
 // carries its column's name (data-label), the first one is the card's title
-// and the row's buttons sit along its foot.
+// and the row's buttons sit along its foot. On a tablet a list too wide for
+// the screen reads as cards too, its values side by side (.as-cards, useCards).
 /* `select` (optional) puts a tick box on each row it allows, and one in the
    header for every such row on this page: { can(row), ids: Set, toggle(id),
    setAll(ids) } - e.g. the Principal ticking attendance to verify at once.
@@ -106,6 +108,7 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
     el.addEventListener("scroll", check, { passive: true });
     return () => { ro.disconnect(); el.removeEventListener("scroll", check); };
   }, []);
+  const cards = useCards(wrapRef, !loading, [rows, columns, showActions]);
   // a deleted record can only be restored, so it doesn't open
   const opens = (r) => !!onRowClick && !r.is_deleted;
   const rowClicked = (e, r) => {
@@ -115,8 +118,8 @@ export default function DataTable({ columns, rows, loading, sort, order, onSort,
   };
   return (
     <div className="card">
-      <div className={`table-wrap ${runsOn && showActions ? "runs-on" : ""}`} ref={wrapRef}>
-        <table className={group ? "data cards-sm grouped" : "data cards-sm"}>
+      <div className={`table-wrap ${runsOn && showActions && !cards ? "runs-on" : ""}`} ref={wrapRef}>
+        <table className={["data cards-sm", group ? "grouped" : "", cards ? "as-cards" : ""].filter(Boolean).join(" ")}>
           <thead>
             <tr>
               {select && (
